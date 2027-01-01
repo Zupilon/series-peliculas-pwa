@@ -1,13 +1,13 @@
-const CACHE_NAME = 'series-peliculas-pwa-v7';
+const CACHE_NAME = 'series-peliculas-pwa-v8';
 const APP_SHELL = [
   './',
   'index.html',
-  'styles.css?v=7',
-  'app.js?v=7',
-  'cuenta.js?v=7',
+  'styles.css?v=8',
+  'app.js?v=8',
+  'cuenta.js?v=8',
   'manifest.webmanifest',
   'version.json',
-  'icons/icon.svg?v=7',
+  'icons/icon.svg?v=8',
   'icons/icon-192.png',
   'icons/icon-512.png',
   'icons/apple-touch-icon.png'
@@ -59,8 +59,11 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(request, { cache: 'no-cache' })
         .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put('index.html', copy));
+          // Solo la portada sustituye a la copia que se usa sin conexión.
+          if (response.ok && !url.pathname.endsWith('/privacidad.html')) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('index.html', copy));
+          }
           return response;
         })
         .catch(() => caches.match('index.html'))

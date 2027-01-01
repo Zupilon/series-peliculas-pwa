@@ -568,3 +568,8 @@ h1, h2, h3 { line-height: 1.15; }
 .link-button { display: block; margin: 8px auto 0; min-height: 44px; background: none; border: 0; color: #ffd94d; }
 .auth-version { text-align: center; }
 .account-email { font-weight: 700; overflow-wrap: anywhere; margin: 0 0 4px; }
+
+/* ---------- Política de privacidad ---------- */
+.legal { max-width: 720px; margin: 0 auto; padding: calc(20px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom)); line-height: 1.55; }
+.legal li { margin: 8px 0; }
+.legal ul { padding-left: 20px; }

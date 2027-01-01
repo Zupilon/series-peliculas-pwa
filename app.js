@@ -1,14 +1,14 @@
 'use strict';
 
-/* Visto y No Visto v7
+/* Visto y No Visto v8
    PWA sin compilación: TMDB como catálogo y Plex como biblioteca propia.
    TMDB se consulta a través de la función central tmdb-proxy de Supabase,
    así nadie tiene que pegar su propio token. El token de Plex vive solo en
    localStorage de este navegador; la lista y el progreso se sincronizan
    con la cuenta (ver cuenta.js). */
 
-const APP_VERSION = 'v7';
-const APP_VERSION_NUMBER = 7;
+const APP_VERSION = 'v8';
+const APP_VERSION_NUMBER = 8;
 // Función central que habla con TMDB. La clave de abajo es la publicable de
 // Supabase (pública, pensada para ir en la app); el token de TMDB es un
 // secreto del servidor y nunca llega al navegador.
@@ -1680,6 +1680,10 @@ function renderSettings(view) {
       '<div class="actions"><button class="btn secondary" type="button" id="check-update">Buscar actualización</button></div>' +
       '<div id="update-message"></div>' +
       '<p class="small muted">Actualizar no borra tu lista ni tu progreso.</p>' +
+    '</section>' +
+
+    '<section class="card"><h2>Privacidad</h2>' +
+      '<p><a href="privacidad.html">Política de privacidad</a> · <a href="privacidad.html#eliminar">Eliminar tu cuenta</a></p>' +
     '</section>' +
 
     '<section class="card"><h2>Créditos y atribuciones</h2>' +

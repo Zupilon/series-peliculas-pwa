@@ -570,11 +570,11 @@ function renderAuth(view) {
   }
 
   view.innerHTML = '<div class="auth-screen">' +
-    '<div class="auth-brand"><img src="icons/icon.svg?v=7" alt="" width="84" height="84">' +
+    '<div class="auth-brand"><img src="icons/icon.svg?v=8" alt="" width="84" height="84">' +
       '<p class="auth-name">Visto y <em>No Visto</em></p>' +
       '<p class="muted">Tus series y películas: lo que has visto y lo que te queda.</p></div>' +
     '<section class="card auth-card">' + body + '</section>' +
-    '<p class="small muted auth-version">' + APP_VERSION + '</p></div>';
+    '<p class="small muted auth-version"><a href="privacidad.html">Política de privacidad</a> · <span>' + APP_VERSION + '</span></p></div>';
   bindAuth(view);
 }
 

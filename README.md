@@ -11,7 +11,7 @@ Diseño oscuro azulado casi negro con acento amarillo tipo Plex, pensado primero
 para iPhone y usable también en escritorio. Sin paso de compilación: HTML, CSS
 y JavaScript vanilla que cualquier alojamiento estático sirve tal cual.
 
-**Versión actual: v7** (visible en la cabecera y en Ajustes).
+**Versión actual: v8** (visible en la cabecera y en Ajustes).
 
 ## Funciones
 
@@ -156,6 +156,7 @@ caché local sin tocar tu lista.
 | `styles.css` | Diseño oscuro con acento amarillo, safe-areas de iPhone |
 | `app.js` | Toda la lógica: TMDB, Plex, lista, progreso, ajustes |
 | `supabase-series.sql` | Tabla y permisos de la base de datos |
+| `privacidad.html` | Política de privacidad |
 | `cuenta.js` | Inicio de sesión, registro, Google y sincronización |
 | `supabase/functions/tmdb-proxy/` | Función central que consulta TMDB con el token en secreto |
 | `manifest.webmanifest` | Manifiesto PWA instalable |
