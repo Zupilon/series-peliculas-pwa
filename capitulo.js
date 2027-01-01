@@ -32,7 +32,7 @@ async function openEpisode(id, season, number) {
     wanted.from = state.episode.from;
     wanted.scroll = state.episode.scroll;
   } else {
-    state.lastTab = state.view;
+    if (SWIPE_TABS.includes(state.view)) state.lastTab = state.view;
     wanted.from = 'tab';
   }
   state.view = 'episode';

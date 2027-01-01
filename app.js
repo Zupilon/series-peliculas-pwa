@@ -1,14 +1,14 @@
 'use strict';
 
-/* Visto y No Visto v27
+/* Visto y No Visto v28
    PWA sin compilación: TMDB como catálogo y Plex como biblioteca propia.
    TMDB se consulta a través de la función central tmdb-proxy de Supabase,
    así nadie tiene que pegar su propio token. La lista y el progreso se
    sincronizan con la cuenta (cuenta.js), y el enlace con Plex también,
    cifrado (plex-cuenta.js). */
 
-const APP_VERSION = 'v27';
-const APP_VERSION_NUMBER = 27;
+const APP_VERSION = 'v28';
+const APP_VERSION_NUMBER = 28;
 
 // Sin zoom (pedido por Alvaro): bloquea el pellizco y el doble toque que
 // amplían en iOS, sin interferir con botones ni con el scroll.
@@ -60,6 +60,8 @@ const state = {
   view: 'series',
   detail: null, // { type, id, data, season, episodes, plexEpisodes }
   searchType: 'all',
+  trail: [],
+  person: null,
   category: '',
   searchQuery: '',
   homeCache: null,
@@ -1213,6 +1215,7 @@ async function hydrateContinueWatching() {
 
 async function openDetail(type, id, wantedSeason) {
   rememberTab();
+  if (state.view === 'person') pushTrail();
   if (SWIPE_TABS.includes(state.view)) state.lastTab = state.view;
   state.view = 'detail';
   state.episode = null;
@@ -1312,12 +1315,12 @@ function castHTML(people) {
   const cast = (people || []).filter((person, index, all) => all.findIndex((other) => other.id === person.id) === index).slice(0, 30);
   if (!cast.length) return '';
   return '<section class="row-section"><h2>Reparto</h2><div class="cast-row">' + cast.map((person) =>
-    '<div class="cast-card">' +
+    '<button class="cast-card" type="button" data-open-person="' + esc(person.id) + '">' +
       (person.profile_path
         ? '<img src="' + esc(imgUrl(person.profile_path, 'w185')) + '" alt="" loading="lazy">'
         : '<span class="poster-placeholder" aria-hidden="true">👤</span>') +
       (person.character ? '<strong>' + esc(person.character) + '</strong><span>' + esc(person.name) + '</span>' : '<strong>' + esc(person.name) + '</strong>') +
-    '</div>').join('') + '</div></section>';
+    '</button>').join('') + '</div></section>';
 }
 
 function libraryControlsHTML(type, data) {
@@ -2207,6 +2210,8 @@ function goTo(viewName) {
   state.view = viewName;
   state.detail = null;
   state.episode = null;
+  state.person = null;
+  state.trail = [];
   render();
   window.scrollTo({ top: 0 });
 }
@@ -2225,6 +2230,7 @@ function render() {
   else if (state.view === 'discover') renderDiscover(view);
   else if (state.view === 'settings') renderSettings(view);
   else if (state.view === 'detail' && state.detail && state.detail.data) renderDetail();
+  else if (state.view === 'person' && people[state.person]) paintPerson();
   else if (state.view === 'episode' && state.episode) openEpisode(state.episode.id, state.episode.season, state.episode.number);
   else renderSeries(view);
 }
@@ -2369,12 +2375,18 @@ document.addEventListener('click', (event) => {
   }
   const navGo = event.target.closest('[data-nav-go]');
   if (navGo) {
-    goTo(navGo.dataset.navGo === 'back' ? state.lastTab || 'series' : navGo.dataset.navGo);
+    if (navGo.dataset.navGo === 'back') goBack();
+    else goTo(navGo.dataset.navGo);
     return;
   }
   const episodeCard = event.target.closest('[data-open-episode]');
   if (episodeCard && !event.target.closest('.check-button')) {
     openEpisode(episodeCard.dataset.id, episodeCard.dataset.season, episodeCard.dataset.episode);
+    return;
+  }
+  const personCard = event.target.closest('[data-open-person]');
+  if (personCard) {
+    openPerson(personCard.dataset.openPerson);
     return;
   }
   const detailButton = event.target.closest('[data-open-detail]');
@@ -2392,6 +2404,8 @@ document.addEventListener('click', (event) => {
       runSearch();
     } else if (action === 'retry-detail' && state.detail) {
       openDetail(state.detail.type, state.detail.id);
+    } else if (action === 'retry-person') {
+      openPerson(state.person);
     } else if (action === 'episode-back') {
       leaveEpisode();
     } else if (action === 'retry-episode' && state.episode) {

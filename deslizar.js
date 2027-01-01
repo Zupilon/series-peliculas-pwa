@@ -41,6 +41,7 @@ function rememberTab() {
 
   function targetFor(direction) {
     if (needsAuth()) return null;
+    if (state.trail.length && (state.view === 'detail' || state.view === 'person')) return direction < 0 ? 'back:' : null;
     if (state.view === 'detail') return direction < 0 ? state.lastTab || 'series' : null;
     if (state.view === 'episode') return episodeNeighbour(direction) ? 'episode:' + direction : null;
     const index = SWIPE_TABS.indexOf(state.view);
@@ -50,7 +51,17 @@ function rememberTab() {
   // Los destinos son menús, salvo en la ficha de un capítulo: el anterior o el siguiente.
   function arrive(target) {
     if (target.startsWith('episode:')) stepEpisode(Number(target.slice(8)));
+    else if (target === 'back:') goBack();
     else goTo(target);
+  }
+
+  function trailCopy() {
+    const last = state.trail[state.trail.length - 1];
+    const copy = document.createElement('div');
+    copy.className = 'view';
+    copy.innerHTML = last.html;
+    copy.style.marginTop = -last.scroll + 'px';
+    return copy;
   }
 
   function episodeCopy(direction) {
@@ -79,7 +90,7 @@ function rememberTab() {
     layer = document.createElement('div');
     layer.className = 'swipe-layer';
     layer.setAttribute('aria-hidden', 'true');
-    let content = target.startsWith('episode:') ? episodeCopy(direction) : tabCopies[target];
+    let content = target === 'back:' ? trailCopy() : target.startsWith('episode:') ? episodeCopy(direction) : tabCopies[target];
     if (!content) {
       content = document.createElement('div');
       content.className = 'view';
@@ -245,7 +256,7 @@ function rememberTab() {
     const target = targetFor(depth < before ? -1 : 1);
     if (!target) return;
     lastChange = Date.now();
-    goTo(target); // el propio sistema ya anima este gesto
+    arrive(target); // el propio sistema ya anima este gesto
   });
 
   // Al recargar, el historial conserva las entradas anteriores.
