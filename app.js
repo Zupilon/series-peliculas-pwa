@@ -1,14 +1,14 @@
 'use strict';
 
-/* Visto y No Visto v9
+/* Visto y No Visto v10
    PWA sin compilación: TMDB como catálogo y Plex como biblioteca propia.
    TMDB se consulta a través de la función central tmdb-proxy de Supabase,
    así nadie tiene que pegar su propio token. El token de Plex vive solo en
    localStorage de este navegador; la lista y el progreso se sincronizan
    con la cuenta (ver cuenta.js). */
 
-const APP_VERSION = 'v9';
-const APP_VERSION_NUMBER = 9;
+const APP_VERSION = 'v10';
+const APP_VERSION_NUMBER = 10;
 
 // Sin zoom (pedido por Alvaro): bloquea el pellizco y el doble toque que
 // amplían en iOS, sin interferir con botones ni con el scroll.
@@ -1896,7 +1896,9 @@ async function startPlexPinFlow() {
   if (button) button.disabled = true;
   if (box) box.innerHTML = loadingHTML('Pidiendo un código a plex.tv…');
   try {
-    const pin = await plexTvFetch('/api/v2/pins?strong=true', '', 'POST');
+    // Sin strong: Plex devuelve el código corto de 4 caracteres que
+    // acepta plex.tv/link (con strong=true devuelve uno largo de ~24).
+    const pin = await plexTvFetch('/api/v2/pins', '', 'POST');
     if (!pin.id || !pin.code) throw new Error('plex.tv no devolvió un código válido. Reinténtalo.');
     const expiresAt = pin.expiresAt ? new Date(pin.expiresAt).getTime() : Date.now() + 15 * 60 * 1000;
     if (box) {

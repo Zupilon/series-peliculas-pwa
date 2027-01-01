@@ -450,9 +450,11 @@ h1, h2, h3 { line-height: 1.15; }
 
 .plex-panel { border-color: rgba(229, 160, 13, 0.55); }
 .pin-code {
-  font-size: 2rem;
+  font-size: clamp(1.4rem, 9vw, 2rem);
   font-weight: 900;
   letter-spacing: 0.18em;
+  overflow-wrap: anywhere;
+  word-break: break-all;
   text-align: center;
   background: var(--bg-2);
   border: 1px dashed rgba(229, 160, 13, 0.7);
