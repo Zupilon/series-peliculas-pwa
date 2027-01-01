@@ -11,12 +11,12 @@ Diseño oscuro azulado casi negro con acento amarillo tipo Plex, pensado primero
 para iPhone y usable también en escritorio. Sin paso de compilación: HTML, CSS
 y JavaScript vanilla que cualquier alojamiento estático sirve tal cual.
 
-**Versión actual: v13** (visible en la cabecera y en Ajustes).
+**Versión actual: v14** (visible en Ajustes).
 
 ## Funciones
 
-- **Inicio**: buscador redondeado, chips Todo / Series / Películas / En mi
-  Plex, destacado grande con fondo, bloque «Seguir viendo» de Plex,
+- **Inicio**: buscador redondeado, chips Todo / Series /
+  Películas, destacado grande con fondo, bloque «Seguir viendo» de Plex,
   tendencias de la semana, series y películas populares, series en emisión,
   películas en cartelera y próximos estrenos, mejor valoradas.
 - **Tus próximos capítulos** en Inicio: el siguiente episodio de cada serie en

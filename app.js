@@ -1,14 +1,14 @@
 'use strict';
 
-/* Visto y No Visto v13
+/* Visto y No Visto v14
    PWA sin compilación: TMDB como catálogo y Plex como biblioteca propia.
    TMDB se consulta a través de la función central tmdb-proxy de Supabase,
    así nadie tiene que pegar su propio token. El token de Plex vive solo en
    localStorage de este navegador; la lista y el progreso se sincronizan
    con la cuenta (ver cuenta.js). */
 
-const APP_VERSION = 'v13';
-const APP_VERSION_NUMBER = 13;
+const APP_VERSION = 'v14';
+const APP_VERSION_NUMBER = 14;
 
 // Sin zoom (pedido por Alvaro): bloquea el pellizco y el doble toque que
 // amplían en iOS, sin interferir con botones ni con el scroll.
@@ -917,8 +917,7 @@ function homeTopHTML() {
   const chips = [
     ['all', 'Todo'],
     ['tv', 'Series'],
-    ['movie', 'Películas'],
-    ['plex', 'En mi Plex']
+    ['movie', 'Películas']
   ];
   return '<button class="home-search" type="button" data-nav-go="search" aria-label="Buscar series y películas">' +
       '<span aria-hidden="true">⌕</span><span>Buscar series y películas…</span></button>' +
@@ -939,7 +938,6 @@ function bindHomeTop() {
         bindHomeTop();
         hydrateNextEpisodes();
         hydrateContinueWatching();
-        hydratePlexCardThumbs();
       }
     });
   });
@@ -961,67 +959,9 @@ function bindHomeTop() {
   }
 }
 
-function plexLibraryCardsHTML() {
-  const plex = getPlex();
-  if (!plex.server) {
-    return '<section class="card"><h2>En mi Plex</h2>' +
-      '<p class="muted">Conecta tu Plex en Ajustes para ver aquí tu biblioteca.</p>' +
-      '<button class="btn" type="button" data-nav-go="settings">Conectar Plex</button></section>';
-  }
-  const items = (plex.cache || []).slice().sort((a, b) => (b.lastViewedAt || 0) - (a.lastViewedAt || 0));
-  if (!items.length) {
-    return '<section class="card"><h2>En mi Plex</h2>' +
-      '<p class="muted">Tu Plex está conectado, pero aún no hay títulos sincronizados.</p>' +
-      '<button class="btn" type="button" data-nav-go="settings">Sincronizar en Ajustes</button></section>';
-  }
-  const cards = items.slice(0, 60).map((item, index) => {
-    const tmdbId = item.guids && item.guids.tmdb;
-    const meta = [item.year, typeLabel(item.type),
-      item.type === 'tv' && item.leafCount ? (item.viewedLeafCount || 0) + '/' + item.leafCount + ' ep.' : '',
-      item.type === 'movie' && item.viewCount > 0 ? 'Vista' : ''
-    ].filter(Boolean).join(' · ');
-    const inner =
-      '<span class="poster-wrap">' +
-        '<span class="poster-placeholder" data-plex-card-thumb="' + index + '" aria-hidden="true">▶</span>' +
-        '<span class="badge">' + typeLabel(item.type) + '</span>' +
-        '<span class="badge plex">PLEX</span>' +
-      '</span>' +
-      '<span class="poster-title">' + esc(item.title) + '</span>' +
-      '<span class="poster-meta">' + esc(meta) + '</span>';
-    return tmdbId
-      ? '<button class="poster-card" type="button" data-open-detail data-type="' + item.type + '" data-id="' + esc(tmdbId) + '">' + inner + '</button>'
-      : '<div class="poster-card">' + inner + '</div>';
-  }).join('');
-  return '<section class="row-section"><h2>En mi Plex</h2><div class="grid">' + cards + '</div></section>';
-}
-
-async function hydratePlexCardThumbs() {
-  const plex = getPlex();
-  const items = (plex.cache || []).slice().sort((a, b) => (b.lastViewedAt || 0) - (a.lastViewedAt || 0));
-  const placeholders = $$('[data-plex-card-thumb]');
-  for (let i = 0; i < placeholders.length; i++) {
-    const item = items[Number(placeholders[i].dataset.plexCardThumb)];
-    if (!item || !item.thumb) continue;
-    const url = await plexImageObjectUrl(item.thumb);
-    if (url && placeholders[i].isConnected) {
-      const img = document.createElement('img');
-      img.src = url;
-      img.alt = '';
-      img.loading = 'lazy';
-      placeholders[i].replaceWith(img);
-    }
-  }
-}
-
 function homeHTML(data) {
   const filter = state.homeFilter;
   let html = homeTopHTML();
-  if (filter === 'plex') {
-    html += continueWatchingHTML();
-    html += plexLibraryCardsHTML();
-    html += '<p class="footer-note">Datos e imágenes de TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>';
-    return html;
-  }
   html += nextEpisodesSectionHTML();
   const trending = data.trending.filter((item) => filter === 'all' || itemType(item) === filter);
   const hero = trending.find((item) => item.backdrop_path) || trending[0];
@@ -1066,7 +1006,6 @@ async function renderHome(view) {
     bindHomeTop();
     hydrateNextEpisodes();
     hydrateContinueWatching();
-    hydratePlexCardThumbs();
     return;
   }
   view.innerHTML = homeTopHTML() + loadingHTML('Cargando tendencias, series y películas…');
@@ -1097,7 +1036,6 @@ async function renderHome(view) {
       bindHomeTop();
       hydrateNextEpisodes();
       hydrateContinueWatching();
-      hydratePlexCardThumbs();
     }
   } catch (err) {
     if (state.view === 'home') view.innerHTML = homeTopHTML() + errorHTML(err.message, 'retry-home');
@@ -1220,7 +1158,7 @@ function renderLibrary(view) {
     .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 
   let html = '<h1>Mi lista</h1>' +
-    '<p class="muted">Guardada solo en este dispositivo y navegador. Exporta una copia JSON en Ajustes para llevarla a otro sitio.</p>' +
+    '<p class="muted">Se guarda en tu cuenta y la verás en todos tus dispositivos.</p>' +
     '<div class="segmented" role="group" aria-label="Filtrar por tipo">' +
       ['all', 'tv', 'movie'].map((type) =>
         '<button type="button" data-library-type="' + type + '" class="' + (state.libraryType === type ? 'active' : '') + '">' +
@@ -2386,9 +2324,6 @@ document.addEventListener('click', (event) => {
 document.addEventListener('DOMContentLoaded', () => {
   // Versiones anteriores guardaban un token de TMDB por usuario; ya no hace falta.
   try { localStorage.removeItem('sp_tmdb_token'); } catch (err) { /* sin almacenamiento */ }
-  $('#version-label').textContent = APP_VERSION;
-  const headerSettings = $('#header-settings');
-  if (headerSettings) headerSettings.addEventListener('click', () => goTo('settings'));
   const applyButton = $('#update-apply');
   if (applyButton) applyButton.addEventListener('click', applyUpdate);
   const dismissButton = $('#update-dismiss');

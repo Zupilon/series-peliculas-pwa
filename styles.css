@@ -43,24 +43,6 @@ h1, h2, h3 { line-height: 1.15; }
 .small { font-size: 0.85rem; }
 
 /* ---------- Cabecera y navegación ---------- */
-.app-header {
-  position: sticky;
-  top: 0;
-  z-index: 30;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: calc(10px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 10px calc(16px + env(safe-area-inset-left));
-  background: rgba(11, 14, 20, 0.86);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border-bottom: 1px solid var(--border);
-}
-.brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.brand img { border-radius: 10px; }
-.brand strong { display: block; font-size: 1.02rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.brand span { color: var(--muted); font-size: 0.78rem; }
 .icon-button {
   background: var(--card);
   border: 1px solid var(--border);
@@ -101,7 +83,7 @@ h1, h2, h3 { line-height: 1.15; }
 .view {
   max-width: 1180px;
   margin: 0 auto;
-  padding: 16px calc(16px + env(safe-area-inset-right)) calc(var(--nav-height) + 36px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+  padding: calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(var(--nav-height) + 36px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
   outline: none;
 }
 
@@ -492,18 +474,6 @@ h1, h2, h3 { line-height: 1.15; }
 
 
 /* ---------- Línea de diseño inicial (amarillo tipo Plex) ---------- */
-.brand-name { font-size: 1.18rem; font-weight: 850; letter-spacing: -0.02em; }
-.brand-name em { color: var(--accent); font-style: normal; }
-.avatar-button {
-  width: 42px; height: 42px;
-  border-radius: 50%;
-  border: 2px solid rgba(245, 197, 24, 0.75);
-  background: linear-gradient(145deg, #f5c518, #e5a00d);
-  color: #1c1200;
-  font-weight: 900;
-  font-size: 1rem;
-  flex: 0 0 auto;
-}
 .home-search {
   width: 100%;
   display: flex;
@@ -546,7 +516,7 @@ h1, h2, h3 { line-height: 1.15; }
 .field input[type="search"] { border-radius: 999px; padding-left: 18px; padding-right: 18px; }
 
 /* ---------- Pantalla de acceso ---------- */
-.auth-mode .app-header, .auth-mode .bottom-nav { display: none; }
+.auth-mode .bottom-nav { display: none; }
 .auth-mode .view { padding-bottom: calc(24px + env(safe-area-inset-bottom)); padding-top: calc(28px + env(safe-area-inset-top)); }
 .auth-mode .toast { bottom: calc(18px + env(safe-area-inset-bottom)); }
 .auth-screen { max-width: 420px; margin: 0 auto; }
@@ -590,11 +560,34 @@ h1, h2, h3 { line-height: 1.15; }
 .delete-account p { margin-top: 0; }
 
 /* ---------- Próximos capítulos ---------- */
-.next-card { position: relative; flex: 0 0 240px; scroll-snap-align: start; }
-.poster-row .next-card .poster-card { width: 100%; }
-.next-card .next-name { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.next-card .next-check { position: absolute; top: 8px; right: 8px; background: rgba(11, 14, 20, 0.78); border-color: rgba(255, 255, 255, 0.55); color: #fff; }
+.next-list { display: grid; gap: 10px; }
+.next-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 12px 10px 10px;
+}
+.next-card .poster-card { flex: 1 1 auto; display: flex; align-items: center; gap: 14px; min-width: 0; }
+.next-card .poster-wrap { display: block; flex: 0 0 clamp(120px, 34vw, 220px); aspect-ratio: 16 / 9; }
+.next-text { flex: 1 1 auto; min-width: 0; }
+.next-card .poster-title { margin: 0 0 3px; }
+.next-card .next-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.next-card .next-when { display: block; margin-top: 2px; }
+.next-card .next-check { border-color: rgba(255, 255, 255, 0.45); color: var(--text); }
 .next-card .next-check.on { background: var(--ok); border-color: var(--ok); color: #052e1b; }
 .next-card.soon img { opacity: 0.55; }
-.next-card .poster-wrap, .next-card .poster-title, .next-card .poster-meta { display: block; }
-.next-card .badge { white-space: nowrap; }
+.next-card.soon .next-when { color: var(--accent); }
+
+/* Franja bajo la hora y la batería del iPhone, para que el texto no se mezcle. */
+body::before {
+  content: "";
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  height: env(safe-area-inset-top);
+  background: var(--bg);
+  z-index: 30;
+}

@@ -352,7 +352,6 @@ async function afterLogin(session) {
   localStorage.setItem(LS_ACCOUNT.owner, session.user.id);
   account.message = null;
   state.view = 'home';
-  paintAvatar();
   render();
   try {
     await syncNow();
@@ -597,7 +596,7 @@ function renderAuth(view) {
   }
 
   view.innerHTML = '<div class="auth-screen">' +
-    '<div class="auth-brand"><img src="icons/icon.svg?v=13" alt="" width="84" height="84">' +
+    '<div class="auth-brand"><img src="icons/icon.svg?v=14" alt="" width="84" height="84">' +
       '<p class="auth-name">Visto y <em>No Visto</em></p>' +
       '<p class="muted">Tus series y películas: lo que has visto y lo que te queda.</p></div>' +
     '<section class="card auth-card">' + body + '</section>' +
@@ -707,7 +706,7 @@ async function submitAuth() {
   await afterLogin(session);
 }
 
-/* ---------------- Cuenta en Ajustes y cabecera ---------------- */
+/* ---------------- Cuenta en Ajustes ---------------- */
 
 function accountSettingsHTML() {
   const session = getSession();
@@ -736,12 +735,6 @@ function bindAccountSettings() {
   });
 }
 
-function paintAvatar() {
-  const session = getSession();
-  const avatar = $('#header-settings');
-  if (avatar && session) avatar.textContent = (session.user.email || '?').charAt(0).toUpperCase();
-}
-
 async function startAccount() {
   const saved = sessionStorage.getItem(SS_AUTH_MESSAGE);
   if (saved) {
@@ -749,7 +742,6 @@ async function startAccount() {
     try { account.message = JSON.parse(saved); } catch (err) { /* nada que mostrar */ }
   }
   const hadSession = Boolean(getSession());
-  paintAvatar();
   const returning = /[?&#](code|error|access_token|id_token)=/.test(window.location.search + window.location.hash);
   if (returning) {
     $('#view').innerHTML = loadingHTML('Entrando…');

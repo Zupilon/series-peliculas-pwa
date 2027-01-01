@@ -94,7 +94,7 @@ async function findNextEpisode(candidate) {
 }
 
 function nextEpisodesVisible() {
-  return state.homeFilter === 'all' || state.homeFilter === 'tv';
+  return state.homeFilter !== 'movie';
 }
 
 function nextEpisodesSectionHTML() {
@@ -116,16 +116,18 @@ function nextCardHTML(item) {
   const soon = airText(item.airDate);
   const meta = soon || (item.runtime ? item.runtime + ' min' : 'Disponible');
   return '<div class="next-card' + (soon ? ' soon' : '') + '">' +
-    '<button class="poster-card continue-card" type="button" data-open-detail data-type="tv" data-id="' + esc(item.id) + '" data-season="' + item.season + '">' +
+    '<button class="poster-card" type="button" data-open-detail data-type="tv" data-id="' + esc(item.id) + '" data-season="' + item.season + '">' +
       '<span class="poster-wrap">' +
         (item.backdrop
           ? '<img src="' + esc(imgUrl(item.backdrop, 'w500')) + '" alt="" loading="lazy">'
           : '<span class="poster-placeholder" aria-hidden="true">▶</span>') +
-        '<span class="badge">' + code + '</span>' +
+        plexBadgeHTML('tv', item.id, item.title, '') +
       '</span>' +
-      '<span class="poster-title">' + esc(item.title) + '</span>' +
-      '<span class="poster-meta next-name">' + esc(item.name || 'Episodio ' + item.episode) + '</span>' +
-      '<span class="poster-meta">' + esc(meta) + '</span>' +
+      '<span class="next-text">' +
+        '<span class="poster-title">' + esc(item.title) + '</span>' +
+        '<span class="poster-meta next-name">' + code + ' · ' + esc(item.name || 'Episodio ' + item.episode) + '</span>' +
+        '<span class="poster-meta next-when">' + esc(meta) + '</span>' +
+      '</span>' +
     '</button>' +
     (soon ? '' :
       '<button class="check-button next-check" type="button" data-next-watched="' + esc(item.id) + '" ' +
@@ -137,7 +139,7 @@ function nextEpisodesInnerHTML() {
   const title = '<h2>Tus próximos capítulos</h2>';
   const items = nextEpisodes.items;
   if (!items) return title + '<p class="muted">Buscando por dónde ibas…</p>';
-  if (items.length) return title + '<div class="poster-row">' + items.map(nextCardHTML).join('') + '</div>';
+  if (items.length) return title + '<div class="next-list">' + items.map(nextCardHTML).join('') + '</div>';
   if (nextEpisodes.failed) {
     return title + '<p class="muted">No se han podido cargar. Comprueba tu conexión.</p>' +
       '<button class="btn secondary small-btn" type="button" id="next-retry">Reintentar</button>';
@@ -148,11 +150,7 @@ function nextEpisodesInnerHTML() {
 function paintNextEpisodes() {
   const box = $('#next-episodes');
   if (!box) return;
-  const row = $('.poster-row', box);
-  const scroll = row ? row.scrollLeft : 0;
   box.innerHTML = nextEpisodesInnerHTML();
-  const newRow = $('.poster-row', box);
-  if (newRow) newRow.scrollLeft = scroll;
   const retry = $('#next-retry', box);
   if (retry) retry.addEventListener('click', hydrateNextEpisodes);
   $$('[data-next-watched]', box).forEach((button) => {
