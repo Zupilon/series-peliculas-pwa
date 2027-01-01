@@ -11,7 +11,7 @@ Diseño oscuro azulado casi negro con acento amarillo tipo Plex, pensado primero
 para iPhone y usable también en escritorio. Sin paso de compilación: HTML, CSS
 y JavaScript vanilla que cualquier alojamiento estático sirve tal cual.
 
-**Versión actual: v14** (visible en Ajustes).
+**Versión actual: v15** (visible en Ajustes).
 
 ## Funciones
 
@@ -168,6 +168,7 @@ caché local sin tocar tu lista.
 | `supabase-series.sql` | Tabla y permisos de la base de datos |
 | `privacidad.html` | Política de privacidad |
 | `proximos.js` | Próximos capítulos de Inicio |
+| `deslizar.js` | Cambiar de menú deslizando desde el borde |
 | `cuenta.js` | Inicio de sesión, registro, Google y sincronización |
 | `supabase/functions/tmdb-proxy/` | Función central que consulta TMDB con el token en secreto |
 | `manifest.webmanifest` | Manifiesto PWA instalable |

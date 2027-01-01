@@ -1,14 +1,14 @@
 'use strict';
 
-/* Visto y No Visto v14
+/* Visto y No Visto v15
    PWA sin compilación: TMDB como catálogo y Plex como biblioteca propia.
    TMDB se consulta a través de la función central tmdb-proxy de Supabase,
    así nadie tiene que pegar su propio token. El token de Plex vive solo en
    localStorage de este navegador; la lista y el progreso se sincronizan
    con la cuenta (ver cuenta.js). */
 
-const APP_VERSION = 'v14';
-const APP_VERSION_NUMBER = 14;
+const APP_VERSION = 'v15';
+const APP_VERSION_NUMBER = 15;
 
 // Sin zoom (pedido por Alvaro): bloquea el pellizco y el doble toque que
 // amplían en iOS, sin interferir con botones ni con el scroll.
@@ -41,6 +41,7 @@ const LS = {
   library: 'sp_library',
   watched: 'sp_watched_episodes',
   plex: 'sp_plex',
+  plexEpisodes: 'sp_plex_episodes',
   dismissedUpdate: 'sp_dismissed_update'
 };
 
@@ -836,7 +837,7 @@ async function fetchPlexEpisodes(showRatingKey) {
     plex.server.accessToken,
     { timeoutMs: 20000 }
   );
-  return plexMetadataArray(payload).map((item) => ({
+  const episodes = plexMetadataArray(payload).map((item) => ({
     ratingKey: String(item.ratingKey),
     title: item.title || '',
     season: item.parentIndex !== undefined ? Number(item.parentIndex) : null,
@@ -846,6 +847,60 @@ async function fetchPlexEpisodes(showRatingKey) {
     lastViewedAt: item.lastViewedAt || 0,
     duration: item.duration || 0
   }));
+  rememberPlexEpisodes(showRatingKey, episodes);
+  return episodes;
+}
+
+/* Qué capítulos hay en tu Plex. Se recuerda en este navegador para poder
+   poner la etiqueta aunque el servidor no esté a mano. */
+const PLEX_EPISODES_MS = 6 * 60 * 60 * 1000;
+
+function rememberPlexEpisodes(showRatingKey, episodes) {
+  const known = readJSON(LS.plexEpisodes, {});
+  known[showRatingKey] = {
+    at: Date.now(),
+    keys: episodes.filter((item) => item.season !== null && item.episode !== null)
+      .map((item) => episodeKey(item.season, item.episode))
+  };
+  writeJSON(LS.plexEpisodes, known);
+}
+
+// true / false si se sabe; null si aún no se ha podido mirar.
+function plexHasEpisode(tmdbId, title, year, season, episode) {
+  if (!getPlex().server) return null;
+  const match = findPlexMatch('tv', tmdbId, title, year);
+  if (!match) return false;
+  const known = readJSON(LS.plexEpisodes, {})[match.item.ratingKey];
+  return known ? known.keys.includes(episodeKey(season, episode)) : null;
+}
+
+function plexEpisodeBadgeHTML(tmdbId, title, year, season, episode) {
+  return plexHasEpisode(tmdbId, title, year, season, episode)
+    ? '<span class="badge plex" title="Este capítulo está en tu Plex">PLEX</span>' : '';
+}
+
+// Consulta los capítulos de las series que falten o lleven horas sin mirarse.
+async function refreshPlexEpisodes(shows) {
+  if (!getPlex().server) return false;
+  const known = readJSON(LS.plexEpisodes, {});
+  const pending = [];
+  shows.forEach((show) => {
+    const match = findPlexMatch('tv', show.id, show.title, show.year);
+    if (!match || pending.includes(match.item.ratingKey)) return;
+    const saved = known[match.item.ratingKey];
+    const grew = saved && match.item.leafCount && match.item.leafCount !== saved.keys.length;
+    const age = saved ? Date.now() - saved.at : Infinity;
+    if (age > PLEX_EPISODES_MS || (grew && age > 10 * 60 * 1000)) pending.push(match.item.ratingKey);
+  });
+  if (!pending.length) return false;
+  try { await ensurePlexReachable(); } catch (err) { return false; }
+  async function worker() {
+    while (pending.length) {
+      try { await fetchPlexEpisodes(pending.shift()); } catch (err) { /* se queda con lo que se sabía */ }
+    }
+  }
+  await Promise.all([worker(), worker(), worker()]);
+  return true;
 }
 
 const plexImageCache = {};
@@ -876,6 +931,7 @@ function disconnectPlex() {
   fresh.importWatched = plex.importWatched;
   fresh.writeBack = plex.writeBack;
   savePlex(fresh);
+  localStorage.removeItem(LS.plexEpisodes);
   state.plexPendingServers = null;
   if (state.plexPinTimer) {
     clearInterval(state.plexPinTimer);
@@ -1209,6 +1265,7 @@ function renderLibrary(view) {
 /* ---------------- Ficha de serie / película ---------------- */
 
 async function openDetail(type, id, wantedSeason) {
+  if (state.view !== 'detail') state.lastTab = state.view;
   state.view = 'detail';
   updateNav();
   const view = $('#view');
@@ -1378,6 +1435,7 @@ async function loadPlexDetailData() {
     const episodes = await fetchPlexEpisodes(match.item.ratingKey);
     if (!state.detail || state.detail.id !== detail.id) return;
     state.detail.plexEpisodes = episodes;
+    renderSeasonEpisodes();
     const next = episodes
       .filter((episode) => episode.viewCount === 0 && episode.season !== null)
       .sort((a, b) => (a.season - b.season) || (a.episode - b.episode))[0];
@@ -1687,6 +1745,7 @@ function renderSeasonEpisodes() {
         (episode.still_path
           ? '<img src="' + esc(imgUrl(episode.still_path, 'w300')) + '" alt="" loading="lazy">'
           : '<span class="poster-placeholder" aria-hidden="true">▶</span>') +
+        plexEpisodeBadgeHTML(detail.id, itemTitle(detail.data), itemYear(detail.data), episode.season_number, episode.episode_number) +
       '</span>' +
       '<div class="episode-body">' +
         '<h4>' + episode.episode_number + '. ' + esc(episode.name || 'Episodio ' + episode.episode_number) + '</h4>' +

@@ -81,6 +81,7 @@ async function findNextEpisode(candidate) {
     return {
       id: id,
       title: itemTitle(show.data) || candidate.entry.title,
+      year: itemYear(show.data) || candidate.entry.year || '',
       backdrop: next.still_path || show.data.backdrop_path || '',
       season: seasons[i],
       episode: next.episode_number,
@@ -121,7 +122,7 @@ function nextCardHTML(item) {
         (item.backdrop
           ? '<img src="' + esc(imgUrl(item.backdrop, 'w500')) + '" alt="" loading="lazy">'
           : '<span class="poster-placeholder" aria-hidden="true">▶</span>') +
-        plexBadgeHTML('tv', item.id, item.title, '') +
+        plexEpisodeBadgeHTML(item.id, item.title, item.year, item.season, item.episode) +
       '</span>' +
       '<span class="next-text">' +
         '<span class="poster-title">' + esc(item.title) + '</span>' +
@@ -184,6 +185,7 @@ async function hydrateNextEpisodes() {
   nextEpisodes.items = ready.concat(soon);
   nextEpisodes.failed = failed;
   paintNextEpisodes();
+  if (await refreshPlexEpisodes(nextEpisodes.items) && run === nextEpisodes.run) paintNextEpisodes();
 }
 
 async function markNextWatched(button) {
