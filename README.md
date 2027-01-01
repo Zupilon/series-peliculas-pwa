@@ -11,7 +11,7 @@ Diseño oscuro azulado casi negro con acento amarillo tipo Plex, pensado primero
 para iPhone y usable también en escritorio. Sin paso de compilación: HTML, CSS
 y JavaScript vanilla que cualquier alojamiento estático sirve tal cual.
 
-**Versión actual: v6** (visible en la cabecera y en Ajustes).
+**Versión actual: v7** (visible en la cabecera y en Ajustes).
 
 ## Funciones
 
@@ -84,7 +84,9 @@ Configuración del proyecto `seriesapp`, en **Authentication**:
 - **URL Configuration**: Site URL y Redirect URL
   `https://zupilon.github.io/series-peliculas-pwa/`
 - **Providers → Google**: activado, con el ID de cliente y el secreto de Google
-  Cloud. En Google Cloud, la URI de redireccionamiento autorizada es
+  Cloud. En Google Cloud, las URI de redireccionamiento autorizadas son
+  `https://zupilon.github.io/series-peliculas-pwa/` (la que usa la app, para
+  que Google enseñe esa dirección) y
   `https://vibnnllkctaawmhtnotf.supabase.co/auth/v1/callback`
 
 Si Google no está activado en Supabase, el botón lo avisa y se puede entrar

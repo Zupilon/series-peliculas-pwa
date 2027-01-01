@@ -9,11 +9,21 @@ const SB_URL = 'https://vibnnllkctaawmhtnotf.supabase.co';
 const SB_KEY = 'sb_publishable_cXRD3Ku1sEnfqYfUDIScdQ_DK7GMKEr';
 const MIN_PASSWORD = 8;
 
+// Acceso directo con Google: así Google enseña la dirección de la app y no la
+// de Supabase. «back» tiene que estar, letra por letra, entre las URI de
+// redireccionamiento del cliente en Google Cloud. El ID de cliente es público.
+const GOOGLE = {
+  clientId: '1057292359398-c9mkl1seu6ldgqqbsb8oa5m3ps63ljbg.apps.googleusercontent.com',
+  back: 'https://zupilon.github.io/series-peliculas-pwa/',
+  maxMs: 15 * 60000
+};
+
 const LS_ACCOUNT = {
   session: 'sp_session',
   owner: 'sp_data_owner',     // id del usuario al que pertenecen los datos locales
   changes: 'sp_changes',      // última modificación de cada título o episodio
-  verifier: 'sp_google_verifier'
+  verifier: 'sp_google_verifier',
+  google: 'sp_google_pending'
 };
 const SS_AUTH_MESSAGE = 'sp_auth_message';
 
@@ -360,7 +370,44 @@ function base64Url(bytes) {
   return btoa(String.fromCharCode.apply(null, bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
+function toHex(bytes) {
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+async function loginWithGoogleDirect() {
+  // Google recibe el número al azar cifrado y Supabase comprueba el original.
+  const nonce = randomVerifier();
+  const stateKey = randomVerifier();
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(nonce));
+  writeJSON(LS_ACCOUNT.google, { nonce: nonce, state: stateKey, at: Date.now() });
+  window.location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
+    client_id: GOOGLE.clientId,
+    redirect_uri: GOOGLE.back,
+    response_type: 'id_token',
+    scope: 'openid email profile',
+    nonce: toHex(new Uint8Array(digest)),
+    state: stateKey,
+    prompt: 'select_account'
+  });
+}
+
+async function finishGoogleDirect(idToken, returnedState) {
+  const pending = readJSON(LS_ACCOUNT.google, null);
+  localStorage.removeItem(LS_ACCOUNT.google);
+  if (!pending || !pending.nonce || pending.state !== returnedState || Date.now() - pending.at > GOOGLE.maxMs) {
+    throw new Error('El acceso con Google no se completó. Inténtalo otra vez.');
+  }
+  return saveSession(await sbRequest('/auth/v1/token?grant_type=id_token', {
+    method: 'POST', body: { provider: 'google', id_token: idToken, nonce: pending.nonce }
+  }));
+}
+
 async function loginWithGoogle() {
+  if (appUrl().replace(/index\.html$/, '') === GOOGLE.back) {
+    await loginWithGoogleDirect();
+    return;
+  }
+  // En cualquier otra dirección (pruebas, copias) se pasa por Supabase.
   const settings = await sbRequest('/auth/v1/settings');
   if (!settings || !settings.external || !settings.external.google) {
     throw new Error('El acceso con Google todavía no está activado. De momento, entra con tu correo.');
@@ -383,10 +430,16 @@ async function handleAuthReturn() {
   const failed = query.get('error') || hash.get('error');
   const code = query.get('code');
   const token = hash.get('access_token');
-  if (!failed && !code && !token) return;
+  const idToken = hash.get('id_token');
+  if (!failed && !code && !token && !idToken) return;
   window.history.replaceState(null, '', window.location.pathname);
 
   if (failed) {
+    localStorage.removeItem(LS_ACCOUNT.google);
+    if (failed === 'access_denied' && !query.get('error_code') && !hash.get('error_code')) {
+      account.message = { kind: 'error', text: 'Has cancelado el acceso con Google.' };
+      return;
+    }
     const expired = (query.get('error_code') || hash.get('error_code')) === 'otp_expired';
     account.message = { kind: 'error', text: expired
       ? 'Ese enlace ha caducado o ya se usó. Si ya confirmaste el correo, entra con tu contraseña.'
@@ -395,6 +448,12 @@ async function handleAuthReturn() {
   }
 
   try {
+    if (idToken) {
+      const session = await finishGoogleDirect(idToken, hash.get('state'));
+      if (!session) throw new Error('El acceso con Google no se completó. Inténtalo otra vez.');
+      await afterLogin(session);
+      return;
+    }
     if (code) {
       const verifier = localStorage.getItem(LS_ACCOUNT.verifier);
       localStorage.removeItem(LS_ACCOUNT.verifier);
@@ -511,7 +570,7 @@ function renderAuth(view) {
   }
 
   view.innerHTML = '<div class="auth-screen">' +
-    '<div class="auth-brand"><img src="icons/icon.svg?v=5" alt="" width="84" height="84">' +
+    '<div class="auth-brand"><img src="icons/icon.svg?v=7" alt="" width="84" height="84">' +
       '<p class="auth-name">Visto y <em>No Visto</em></p>' +
       '<p class="muted">Tus series y películas: lo que has visto y lo que te queda.</p></div>' +
     '<section class="card auth-card">' + body + '</section>' +
@@ -653,7 +712,7 @@ async function startAccount() {
   }
   const hadSession = Boolean(getSession());
   paintAvatar();
-  const returning = /[?&#](code|error|access_token)=/.test(window.location.search + window.location.hash);
+  const returning = /[?&#](code|error|access_token|id_token)=/.test(window.location.search + window.location.hash);
   if (returning) {
     $('#view').innerHTML = loadingHTML('Entrando…');
     document.body.classList.toggle('auth-mode', !hadSession);
