@@ -1,4 +1,4 @@
-const CACHE_NAME = 'series-peliculas-pwa-v1';
+const CACHE_NAME = 'series-peliculas-pwa-v2';
 const APP_SHELL = [
   './',
   'index.html',
@@ -6,7 +6,10 @@ const APP_SHELL = [
   'app.js',
   'manifest.webmanifest',
   'version.json',
-  'icons/icon.svg'
+  'icons/icon.svg',
+  'icons/icon-192.png',
+  'icons/icon-512.png',
+  'icons/apple-touch-icon.png'
 ];
 
 self.addEventListener('install', (event) => {

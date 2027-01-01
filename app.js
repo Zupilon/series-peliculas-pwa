@@ -1,11 +1,11 @@
 'use strict';
 
-/* Series y Películas (SeriesApp) v1
+/* Visto y No Visto v2
    PWA sin compilación: TMDB como catálogo y Plex como biblioteca propia.
    Tokens y datos personales viven solo en localStorage de este navegador. */
 
-const APP_VERSION = 'v1';
-const APP_VERSION_NUMBER = 1;
+const APP_VERSION = 'v2';
+const APP_VERSION_NUMBER = 2;
 const TMDB_BASE = 'https://api.themoviedb.org/3';
 const TMDB_IMG = 'https://image.tmdb.org/t/p/';
 const PLEX_TV = 'https://plex.tv';
@@ -327,10 +327,10 @@ function plexHeaders(token) {
   const headers = {
     accept: 'application/json',
     'X-Plex-Client-Identifier': plexClientId(),
-    'X-Plex-Product': 'SeriesApp',
+    'X-Plex-Product': 'Visto y No Visto',
     'X-Plex-Version': APP_VERSION,
     'X-Plex-Platform': 'Web',
-    'X-Plex-Device-Name': 'SeriesApp PWA'
+    'X-Plex-Device-Name': 'Visto y No Visto PWA'
   };
   if (token) headers['X-Plex-Token'] = token;
   return headers;
@@ -494,7 +494,7 @@ async function maybeWriteBackToPlex(match, ratingKey, watchedFlag) {
   try {
     await plexMarkWatched(ratingKey, watchedFlag);
   } catch (err) {
-    toast('Se guardó en SeriesApp, pero Plex no aceptó el cambio: ' + err.message);
+    toast('Se guardó en Visto y No Visto, pero Plex no aceptó el cambio: ' + err.message);
   }
 }
 
@@ -787,7 +787,7 @@ function rowHTML(title, items, forcedType) {
 function setupHTML() {
   return '<section class="card">' +
     '<h2>Conecta TMDB para empezar</h2>' +
-    '<p>Series y Películas usa <strong>TMDB</strong> como catálogo: títulos, pósteres, sinopsis, temporadas, episodios y dónde ver cada cosa en España. Para cargar datos reales necesitas tu token gratuito de TMDB. Sin token no hay catálogo de mentira: solo esta pantalla y tu lista local.</p>' +
+    '<p>Visto y No Visto usa <strong>TMDB</strong> como catálogo: títulos, pósteres, sinopsis, temporadas, episodios y dónde ver cada cosa en España. Para cargar datos reales necesitas tu token gratuito de TMDB. Sin token no hay catálogo de mentira: solo esta pantalla y tu lista local.</p>' +
     '<ol class="setup-steps">' +
       '<li>Crea una cuenta gratuita en <a href="https://www.themoviedb.org/signup" target="_blank" rel="noopener">themoviedb.org</a> (mejor desde el ordenador, el registro de la API no está optimizado para móvil).</li>' +
       '<li>Entra en tu cuenta → <strong>Ajustes</strong> → <strong>API</strong> y solicita acceso como desarrollador para uso personal.</li>' +
@@ -1636,7 +1636,7 @@ async function writeBackSeason(watchedFlag) {
     try {
       detail.plexEpisodes = await fetchPlexEpisodes(match.item.ratingKey);
     } catch (err) {
-      toast('Se guardó en SeriesApp, pero no se pudo leer Plex para marcar la temporada.');
+      toast('Se guardó en Visto y No Visto, pero no se pudo leer Plex para marcar la temporada.');
       return;
     }
   }
@@ -1718,7 +1718,7 @@ function renderSeasonEpisodes() {
           try {
             detail.plexEpisodes = await fetchPlexEpisodes(match.item.ratingKey);
           } catch (err) {
-            toast('Se guardó en SeriesApp, pero no se pudo leer Plex.');
+            toast('Se guardó en Visto y No Visto, pero no se pudo leer Plex.');
             return;
           }
         }
@@ -1870,15 +1870,15 @@ function plexSettingsHTML(plex) {
     '</div>' +
     '<div id="plex-message"></div>' +
     plexTogglesHTML(plex) +
-    '<p class="small muted">Desconectar borra los tokens y la caché de Plex de este navegador. Tu lista y tu progreso de SeriesApp se quedan.</p>';
+    '<p class="small muted">Desconectar borra los tokens y la caché de Plex de este navegador. Tu lista y tu progreso de Visto y No Visto se quedan.</p>';
 }
 
 function plexTogglesHTML(plex) {
   return '<div class="switch-row"><div><strong>Importar vistos desde Plex</strong>' +
-      '<p>Al sincronizar, suma a tu progreso los episodios y películas vistos en Plex. No borra vistos que tengas solo en SeriesApp.</p></div>' +
+      '<p>Al sincronizar, suma a tu progreso los episodios y películas vistos en Plex. No borra vistos que tengas solo en Visto y No Visto.</p></div>' +
       '<label class="switch"><input type="checkbox" id="plex-import-watched" ' + (plex.importWatched ? 'checked' : '') + '><i></i></label></div>' +
     '<div class="switch-row"><div><strong>Marcar también en Plex</strong>' +
-      '<p>Cuando marques un episodio o película como vista en SeriesApp, márcalo también en tu Plex. Solo con coincidencia segura por identificador TMDB.</p></div>' +
+      '<p>Cuando marques un episodio o película como vista en Visto y No Visto, márcalo también en tu Plex. Solo con coincidencia segura por identificador TMDB.</p></div>' +
       '<label class="switch"><input type="checkbox" id="plex-write-back" ' + (plex.writeBack ? 'checked' : '') + '><i></i></label></div>';
 }
 
@@ -2156,7 +2156,7 @@ function bindDataSettings() {
         const text = await file.text();
         const payload = JSON.parse(text);
         if (!payload || typeof payload !== 'object' || !payload.library || typeof payload.library !== 'object') {
-          throw new Error('El archivo no parece una copia de Series y Películas.');
+          throw new Error('El archivo no parece una copia de Visto y No Visto.');
         }
         saveLibrary(payload.library);
         saveWatched(payload.watchedEpisodes && typeof payload.watchedEpisodes === 'object' ? payload.watchedEpisodes : {});

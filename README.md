@@ -1,4 +1,6 @@
-# Series y Películas (SeriesApp) — PWA
+<img src="icons/icon.svg" alt="Logo de Visto y No Visto" width="96">
+
+# Visto y No Visto — PWA
 
 App de series y películas (PWA) en español: descubre qué ver con datos de
 [TMDB](https://www.themoviedb.org), sigue tu progreso por episodios, guarda tu
@@ -9,7 +11,7 @@ Diseño oscuro azulado casi negro con acento amarillo tipo Plex, pensado primero
 para iPhone y usable también en escritorio. Sin paso de compilación: HTML, CSS
 y JavaScript vanilla que cualquier alojamiento estático sirve tal cual.
 
-**Versión actual: v1** (visible en la cabecera y en Ajustes).
+**Versión actual: v2** (visible en la cabecera y en Ajustes).
 
 ## Funciones
 
@@ -142,7 +144,7 @@ caché local sin tocar tu lista.
 | `manifest.webmanifest` | Manifiesto PWA instalable |
 | `sw.js` | Service worker con caché versionada |
 | `version.json` | Versión publicada, para detectar actualizaciones |
-| `icons/icon.svg` | Icono de la app (el apple-touch-icon va incrustado en `index.html`) |
+| `icons/` | Logo de la app en SVG y PNG (PWA, Android e iPhone) |
 
 ## Atribuciones
 
