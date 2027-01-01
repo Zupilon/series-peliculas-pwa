@@ -1,14 +1,14 @@
 'use strict';
 
-/* Visto y No Visto v11
+/* Visto y No Visto v12
    PWA sin compilación: TMDB como catálogo y Plex como biblioteca propia.
    TMDB se consulta a través de la función central tmdb-proxy de Supabase,
    así nadie tiene que pegar su propio token. El token de Plex vive solo en
    localStorage de este navegador; la lista y el progreso se sincronizan
    con la cuenta (ver cuenta.js). */
 
-const APP_VERSION = 'v11';
-const APP_VERSION_NUMBER = 11;
+const APP_VERSION = 'v12';
+const APP_VERSION_NUMBER = 12;
 
 // Sin zoom (pedido por Alvaro): bloquea el pellizco y el doble toque que
 // amplían en iOS, sin interferir con botones ni con el scroll.
@@ -294,6 +294,7 @@ function defaultPlexState() {
     cache: [],
     continueWatching: [],
     lastSync: 0,
+    lastAutoSyncAttempt: 0,
     importWatched: true,
     writeBack: false
   };
@@ -518,7 +519,16 @@ async function connectPlexServer(serverCandidate) {
         name: serverCandidate.name || container.friendlyName || 'Plex',
         machineId: serverCandidate.machineId || container.machineIdentifier || '',
         uri: uri,
-        accessToken: serverCandidate.accessToken
+        accessToken: serverCandidate.accessToken,
+        // Todas las direcciones conocidas (local, remota, relay) para poder
+        // reconectar fuera de casa si la uri guardada deja de responder.
+        connections: connections.map((connection) => ({
+          uri: connection.uri,
+          protocol: connection.protocol || '',
+          local: Boolean(connection.local),
+          relay: Boolean(connection.relay),
+          IPv6: Boolean(connection.IPv6)
+        }))
       };
       savePlex(plex);
       await loadPlexSections();
@@ -528,6 +538,74 @@ async function connectPlexServer(serverCandidate) {
     }
   }
   throw lastError || new Error('No se pudo conectar con ese servidor Plex por ninguna de sus direcciones.');
+}
+
+// Vuelve a pedir a plex.tv las direcciones del servidor guardado (casando
+// por machineId) y las deja guardadas. Si plex.tv no responde, se quedan
+// las que ya hubiera. Nunca pide código nuevo: usa el accountToken guardado.
+async function refreshPlexConnections() {
+  const plex = getPlex();
+  if (!plex.server || !plex.accountToken) return (plex.server && plex.server.connections) || [];
+  try {
+    const resources = await plexTvFetch('/api/v2/resources?includeHttps=1&includeRelay=1', plex.accountToken);
+    const servers = (Array.isArray(resources) ? resources : [])
+      .filter((resource) => String(resource.provides || '').split(',').includes('server'));
+    const match = servers.find((resource) => resource.clientIdentifier &&
+      resource.clientIdentifier === plex.server.machineId) ||
+      (servers.length === 1 ? servers[0] : null);
+    if (match && Array.isArray(match.connections) && match.connections.length) {
+      const updated = getPlex();
+      if (updated.server) {
+        updated.server.connections = sortPlexConnections(match.connections).map((connection) => ({
+          uri: connection.uri,
+          protocol: connection.protocol || '',
+          local: Boolean(connection.local),
+          relay: Boolean(connection.relay),
+          IPv6: Boolean(connection.IPv6)
+        }));
+        if (match.accessToken) updated.server.accessToken = match.accessToken;
+        savePlex(updated);
+        return updated.server.connections;
+      }
+    }
+  } catch (err) { /* sin plex.tv: se usan las conexiones guardadas */ }
+  const current = getPlex();
+  return (current.server && current.server.connections) || [];
+}
+
+// Comprueba que la uri guardada responde; si no (p. ej. fuera de casa la
+// dirección local no llega), prueba las demás conexiones conocidas en
+// orden local https, remota https y relay al final, re-pidiéndolas antes a
+// plex.tv. Si una funciona, queda como uri guardada. Así la sincronización
+// también funciona fuera de casa si el servidor tiene acceso remoto o
+// relay activado, sin abrir ningún puerto.
+async function ensurePlexReachable() {
+  const plex = getPlex();
+  if (!plex.server) throw new Error('Plex no está conectado.');
+  try {
+    await plexFetch(plex.server.uri, '/identity', plex.server.accessToken, { timeoutMs: 6000 });
+    return plex.server.uri;
+  } catch (err) {
+    if (err.code === 'PLEX_UNAUTHORIZED') throw err;
+  }
+  const connections = sortPlexConnections(await refreshPlexConnections());
+  let lastError = null;
+  for (let i = 0; i < connections.length; i++) {
+    const connection = connections[i];
+    if (!connection.uri || connection.uri === plex.server.uri) continue;
+    try {
+      await plexFetch(connection.uri, '/identity', getPlex().server.accessToken,
+        { timeoutMs: connection.relay ? 15000 : 7000 });
+      const updated = getPlex();
+      updated.server.uri = connection.uri;
+      savePlex(updated);
+      return connection.uri;
+    } catch (err) {
+      if (err.code === 'PLEX_UNAUTHORIZED') throw err;
+      lastError = err;
+    }
+  }
+  throw lastError || new Error('No se pudo contactar con tu servidor Plex por ninguna de sus direcciones (local, remota ni relay). Comprueba que está encendido y que tiene el acceso remoto activado si estás fuera de casa.');
 }
 
 async function loadPlexSections() {
@@ -552,7 +630,8 @@ async function loadPlexSections() {
 async function syncPlex(onProgress) {
   const plex = getPlex();
   if (!plex.server) throw new Error('Plex no está conectado.');
-  if (!plex.sections.length) await loadPlexSections();
+  await ensurePlexReachable();
+  if (!getPlex().sections.length) await loadPlexSections();
   const refreshed = getPlex();
   const selected = refreshed.sections.filter((section) => section.selected);
   if (!selected.length) throw new Error('Elige al menos una biblioteca de series o películas para sincronizar.');
@@ -616,6 +695,53 @@ async function syncPlex(onProgress) {
     await importPlexWatched(cache, onProgress);
   }
   return cache;
+}
+
+// Una sola sincronización de Plex cada vez, sea manual o automática: si ya
+// hay una en marcha, quien pida otra espera a esa misma.
+let plexSyncPromise = null;
+function syncPlexOnce(onProgress) {
+  if (!plexSyncPromise) {
+    plexSyncPromise = syncPlex(onProgress).finally(() => { plexSyncPromise = null; });
+  }
+  return plexSyncPromise;
+}
+
+const PLEX_AUTO_SYNC_MS = 60 * 60 * 1000; // cada hora
+const PLEX_AUTO_RETRY_MS = 10 * 60 * 1000; // si falla, no reintentar antes de 10 min
+
+// Sincronización automática silenciosa: con la app abierta y visible, si la
+// última sincronización fue hace más de 1 hora. Sin toasts ni errores: si
+// no llega al servidor (fuera de casa sin acceso remoto ni relay, por
+// ejemplo), se espera al siguiente intento sin molestar.
+let plexAutoCheckAt = 0;
+async function maybeAutoSyncPlex() {
+  if (document.hidden || plexSyncPromise) return;
+  // render() también llama aquí (para sincronizar al entrar); no evaluar
+  // más de una vez por minuto.
+  if (Date.now() - plexAutoCheckAt < 60 * 1000) return;
+  plexAutoCheckAt = Date.now();
+  if (typeof needsAuth === 'function' && needsAuth()) return;
+  const plex = getPlex();
+  if (!plex.server) return;
+  const now = Date.now();
+  if (now - (plex.lastSync || 0) < PLEX_AUTO_SYNC_MS) return;
+  if (now - (plex.lastAutoSyncAttempt || 0) < PLEX_AUTO_RETRY_MS) return;
+  plex.lastAutoSyncAttempt = now;
+  savePlex(plex);
+  try {
+    await syncPlexOnce();
+    state.homeCache = null;
+    if (state.view === 'settings') refreshPlexSettings();
+  } catch (err) { /* silenciosa: el botón manual sigue disponible */ }
+}
+
+function startPlexAutoSync() {
+  maybeAutoSyncPlex();
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) maybeAutoSyncPlex();
+  });
+  setInterval(maybeAutoSyncPlex, 5 * 60 * 1000);
 }
 
 async function importPlexWatched(cache, onProgress) {
@@ -1759,6 +1885,7 @@ function plexSettingsHTML(plex) {
     '</div>' +
     '<div id="plex-message"></div>' +
     plexTogglesHTML(plex) +
+    '<p class="small muted">Sincroniza solo con Plex cada hora mientras la app esté abierta, también fuera de casa si tu servidor tiene el acceso remoto o el relay activado.</p>' +
     '<p class="small muted">Desconectar borra los tokens y la caché de Plex de este navegador. Tu lista y tu progreso de Visto y No Visto se quedan.</p>';
 }
 
@@ -1874,7 +2001,7 @@ async function runPlexSync() {
     button.textContent = 'Sincronizando…';
   }
   try {
-    const cache = await syncPlex((message) => plexMessage(loadingHTML(message)));
+    const cache = await syncPlexOnce((message) => plexMessage(loadingHTML(message)));
     state.homeCache = null;
     refreshPlexSettings();
     plexMessage('<div class="ok-box">Sincronización terminada: ' + cache.length +
@@ -2090,6 +2217,7 @@ function render() {
     renderAuth(view);
     return;
   }
+  maybeAutoSyncPlex();
   if (state.view === 'home') renderHome(view);
   else if (state.view === 'search') renderSearch(view);
   else if (state.view === 'library') renderLibrary(view);
@@ -2269,4 +2397,5 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   registerServiceWorker();
   startAccount();
+  startPlexAutoSync();
 });

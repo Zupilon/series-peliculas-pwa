@@ -11,7 +11,7 @@ Diseño oscuro azulado casi negro con acento amarillo tipo Plex, pensado primero
 para iPhone y usable también en escritorio. Sin paso de compilación: HTML, CSS
 y JavaScript vanilla que cualquier alojamiento estático sirve tal cual.
 
-**Versión actual: v11** (visible en la cabecera y en Ajustes).
+**Versión actual: v12** (visible en la cabecera y en Ajustes).
 
 ## Funciones
 
@@ -131,6 +131,14 @@ Interruptores en Ajustes:
   progreso lo visto en Plex, sin borrar vistos que tengas solo en la app.
 - **Marcar también en Plex** (desactivado): lo que marques como visto en la
   app se marca también en tu Plex.
+
+Con la app abierta, sincroniza sola con Plex cada hora si hace más de una
+hora de la última sincronización (silenciosa: si no llega al servidor, no
+avisa y reintenta más tarde). Si la dirección guardada no responde —por
+ejemplo, fuera de casa la local no llega—, prueba las demás direcciones de
+tu servidor (remota y relay de Plex) y se queda con la que funcione, así
+que fuera de casa sincroniza si tu servidor tiene el acceso remoto o el
+relay activado, sin abrir puertos.
 
 Los tokens de Plex se guardan **solo en tu navegador** y las llamadas van
 directas de tu navegador a tu servidor. «Desconectar Plex» borra tokens y
