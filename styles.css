@@ -374,17 +374,17 @@ h1, h2, h3 { line-height: 1.15; }
 }
 .chip.plex-chip { background: #e5a00d; color: #1c1200; font-weight: 800; border-color: transparent; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0; }
-.status-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
-.status-actions button {
-  background: var(--card);
-  border: 1px solid var(--border);
-  color: var(--text);
-  border-radius: 999px;
-  padding: 10px 14px;
-  min-height: 42px;
+.status-actions { display: flex; flex-wrap: wrap; gap: 9px; margin: 12px 0; }
+.status-actions button, .status-actions a {
+  display: grid; place-items: center; width: 50px; height: 50px; padding: 0;
+  border: 1px solid var(--border); border-radius: 50%; background: var(--card); color: var(--text);
 }
-.status-actions button.active { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #08111f; font-weight: 800; border-color: transparent; }
-.status-actions button.fav.active { background: var(--warn); }
+.status-actions svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.900; stroke-linecap: round; stroke-linejoin: round; }
+.status-actions button.active { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #08111f; border-color: transparent; }
+.status-actions [data-set-status="want"].active svg, .status-actions [data-toggle-favorite].active svg { fill: currentColor; }
+.status-actions [data-set-status="watched"].active svg { stroke-width: 3; }
+.status-actions .trailer { color: #ff5a5a; }
+.status-actions [data-remove-library] { margin-left: auto; color: var(--muted); }
 
 .cast-row { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 8px; }
 .cast-card { flex: 0 0 104px; }
@@ -415,12 +415,13 @@ span.provider { display: flex; align-items: center; min-height: 50px; padding: 0
 .episode.watched .episode-body h4 { color: var(--ok); }
 .check-button {
   flex: 0 0 auto;
-  width: 44px; height: 44px;
+  position: relative;
+  width: 28px; height: 28px; padding: 0;
   border-radius: 50%;
   border: 2px solid var(--border);
   background: var(--bg-2);
   color: transparent;
-  font-size: 1.15rem;
+  font-size: 0.82rem; line-height: 1;
   font-weight: 900;
 }
 .check-button.on { background: var(--ok); border-color: var(--ok); color: #052e1b; }
@@ -664,3 +665,7 @@ button.cast-card { padding: 0; border: 0; background: none; color: var(--text); 
 .person-bio.open { display: block; }
 #person-bio-more { min-height: 40px; padding: 4px 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 650; }
 .person-role { color: var(--accent); }
+/* El tic es pequeño, pero se puede pulsar con holgura alrededor. */
+.check-button::after { content: ""; position: absolute; inset: -11px; }
+.progress-label { margin: 10px 0 6px; }
+.progress-label span { color: var(--muted); margin-right: 8px; }

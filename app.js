@@ -1,14 +1,14 @@
 'use strict';
 
-/* Visto y No Visto v29
+/* Visto y No Visto v30
    PWA sin compilación: TMDB como catálogo y Plex como biblioteca propia.
    TMDB se consulta a través de la función central tmdb-proxy de Supabase,
    así nadie tiene que pegar su propio token. La lista y el progreso se
    sincronizan con la cuenta (cuenta.js), y el enlace con Plex también,
    cifrado (plex-cuenta.js). */
 
-const APP_VERSION = 'v29';
-const APP_VERSION_NUMBER = 29;
+const APP_VERSION = 'v30';
+const APP_VERSION_NUMBER = 30;
 
 // Sin zoom (pedido por Alvaro): bloquea el pellizco y el doble toque que
 // amplían en iOS, sin interferir con botones ni con el scroll.
@@ -388,15 +388,35 @@ async function fetchWithTimeout(url, options, timeoutMs) {
   }
 }
 
+// Chrome y Edge piden permiso para que una web hable con aparatos de la red local.
+// 'granted', 'prompt', 'denied' o '' si el navegador no lo usa.
+async function localNetworkPermission() {
+  if (!navigator.permissions || !navigator.permissions.query) return null;
+  for (const name of ['local-network', 'local-network-access']) {
+    try { return await navigator.permissions.query({ name: name }); } catch (err) { /* no lo conoce */ }
+  }
+  return null;
+}
+
+function isLocalPlexAddress(uri) {
+  return /^https?:\/\/(10|127|192[.-]168|172[.-](1[6-9]|2\d|3[01]))[.-]/.test(uri || '');
+}
+
+const LOCAL_NETWORK_BLOCKED = 'El navegador no deja que la app entre en tu red local, donde está tu servidor Plex. ' +
+  'Pulsa el icono que hay a la izquierda de la dirección de la página, abre los permisos del sitio, pon «Red local» (o «Acceso a la red local») en Permitir y recarga.';
+
 async function plexFetch(uri, path, token, options) {
   const base = String(uri || '').replace(/\/+$/, '');
   const opts = options || {};
   let response;
+  // Mientras el permiso esté sin responder, la petición espera a que se conteste.
+  const permission = isLocalPlexAddress(base) ? await localNetworkPermission() : null;
+  const waiting = permission && permission.state === 'prompt';
   try {
     response = await fetchWithTimeout(base + path, {
       method: opts.method || 'GET',
       headers: plexHeaders(token)
-    }, opts.timeoutMs || 12000);
+    }, waiting ? 30000 : opts.timeoutMs || 12000);
   } catch (err) {
     const hint = plexConnectionHint(base);
     const error = new Error(hint || 'No se pudo contactar con tu servidor Plex. Comprueba que está encendido, que la dirección es correcta y que estás en casa o conectado por tu VPN.');
@@ -693,6 +713,10 @@ async function ensurePlexReachable() {
       lastError = err;
     }
   }
+  const permission = await localNetworkPermission();
+  if (permission && permission.state === 'denied' && connections.concat({ uri: plex.server.uri }).some((item) => isLocalPlexAddress(item.uri))) {
+    throw new Error(LOCAL_NETWORK_BLOCKED);
+  }
   throw lastError || new Error('No se pudo contactar con tu servidor Plex por ninguna de sus direcciones (local, remota ni relay). Comprueba que está encendido y que tiene el acceso remoto activado si estás fuera de casa.');
 }
 
@@ -797,7 +821,15 @@ async function syncPlex(onProgress) {
 let plexSyncPromise = null;
 function syncPlexOnce(onProgress) {
   if (!plexSyncPromise) {
-    plexSyncPromise = syncPlex(onProgress).finally(() => { plexSyncPromise = null; });
+    const remember = (message) => {
+      const plex = getPlex();
+      if (!plex.server || (plex.lastError || '') === message) return;
+      plex.lastError = message;
+      savePlex(plex);
+    };
+    plexSyncPromise = syncPlex(onProgress)
+      .then((cache) => { remember(''); return cache; }, (err) => { remember(err.message); throw err; })
+      .finally(() => { plexSyncPromise = null; });
   }
   return plexSyncPromise;
 }
@@ -828,10 +860,20 @@ async function maybeAutoSyncPlex() {
     await syncPlexOnce();
     state.homeCache = null;
     if (state.view === 'settings') refreshPlexSettings();
-  } catch (err) { /* silenciosa: el botón manual sigue disponible */ }
+  } catch (err) { // sin avisos: el motivo queda en Ajustes
+    if (state.view === 'settings') refreshPlexSettings();
+  }
 }
 
 function startPlexAutoSync() {
+  // En cuanto se da el permiso, se sincroniza sin tener que recargar.
+  localNetworkPermission().then((permission) => {
+    if (!permission) return;
+    permission.addEventListener('change', () => {
+      if (permission.state !== 'granted' || !getPlex().server) return;
+      syncPlexOnce().catch(() => {}).then(() => { if (state.view === 'settings') refreshPlexSettings(); });
+    });
+  });
   maybeAutoSyncPlex();
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) maybeAutoSyncPlex();
@@ -1323,22 +1365,34 @@ function castHTML(people) {
     '</button>').join('') + '</div></section>';
 }
 
-function libraryControlsHTML(type, data) {
+const ACTION_ICONS = {
+  want: '<path d="M6 3.500h12v17l-6-4.500-6 4.500z"/>',
+  watching: '<path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="3"/>',
+  watched: '<path d="M4.500 12.500l5 5 10-11"/>',
+  favorite: '<path d="M12 3.500l2.600 5.400 5.900.800-4.300 4.100 1.100 5.900-5.300-2.900-5.300 2.900 1.100-5.900-4.300-4.100 5.900-.800z"/>',
+  remove: '<path d="M4 6.500h16M9 6.500V4h6v2.500M6.500 6.500l.800 13.500h9.400l.800-13.500M10 10.500v6M14 10.500v6"/>',
+  trailer: '<rect x="2.500" y="5" width="19" height="14" rx="4"/><path d="M10 9l5.200 3-5.200 3z"/>'
+};
+
+function actionIconHTML(name) {
+  return '<svg viewBox="0 0 24 24" aria-hidden="true">' + ACTION_ICONS[name] + '</svg>';
+}
+
+// Solo iconos: el nombre queda para lectores de pantalla y al pasar el ratón.
+function libraryControlsHTML(type, data, trailer) {
   const entry = getLibraryEntry(type, data.id);
-  const status = entry ? entry.status : '';
-  const favorite = entry && entry.favorite;
-  let html = '<div class="status-actions" role="group" aria-label="Estado en tu lista">';
-  ['want', 'watching', 'watched'].forEach((value) => {
-    html += '<button type="button" data-set-status="' + value + '" class="' + (status === value ? 'active' : '') + '">' +
-      STATUS_LABELS[value] + '</button>';
-  });
-  html += '<button type="button" data-toggle-favorite class="fav ' + (favorite ? 'active' : '') + '">' +
-    (favorite ? '★ Favorita' : '☆ Favorita') + '</button>';
-  if (entry) {
-    html += '<button type="button" data-remove-library>Quitar de mi lista</button>';
-  }
-  html += '</div>';
-  return html;
+  const button = (attributes, icon, label, active) =>
+    '<button type="button" ' + attributes + ' class="' + (active ? 'active' : '') + '" aria-label="' + label + '" title="' + label + '"' +
+      (active === undefined ? '' : ' aria-pressed="' + Boolean(active) + '"') + '>' + actionIconHTML(icon) + '</button>';
+  return '<div class="status-actions" role="group" aria-label="Estado en tu lista">' +
+    ['want', 'watching', 'watched'].map((value) =>
+      button('data-set-status="' + value + '"', value, STATUS_LABELS[value], Boolean(entry && entry.status === value))).join('') +
+    button('data-toggle-favorite', 'favorite', 'Favorita', Boolean(entry && entry.favorite)) +
+    (trailer
+      ? '<a class="trailer" href="https://www.youtube.com/watch?v=' + esc(trailer.key) + '" target="_blank" rel="noopener" ' +
+        'aria-label="Ver tráiler en YouTube" title="Ver tráiler en YouTube">' + actionIconHTML('trailer') + '</a>' : '') +
+    (entry ? button('data-remove-library', 'remove', 'Quitar de mi lista') : '') +
+  '</div>';
 }
 
 function plexPanelHTML(type, data) {
@@ -1522,11 +1576,21 @@ function updateDetailProgress() {
   const detail = state.detail;
   const box = $('#detail-progress');
   if (!detail || !detail.data || detail.type !== 'tv' || !box) return;
-  const total = detail.data.number_of_episodes || 0;
-  const watched = watchedCountForShow(detail.id);
-  const percent = total > 0 ? Math.min(100, Math.round((watched / total) * 100)) : 0;
-  box.innerHTML = '<p><strong>' + watched + ' de ' + total + ' episodios vistos</strong> (' + percent + '%)</p>' +
-    '<div class="progress"><i style="width:' + percent + '%"></i></div>';
+  // Los especiales (temporada 0) no cuentan para el total de la serie.
+  const keys = Object.keys(readShared(LS.watched, {})[libraryKey('tv', detail.id)] || {});
+  const seasons = (detail.data.seasons || []).filter((season) => season.season_number > 0);
+  const line = (name, watched, total) => {
+    const percent = total > 0 ? Math.min(100, Math.round((watched / total) * 100)) : 0;
+    return '<p class="progress-label"><span>' + name + '</span><strong>' + watched + ' de ' + total + '</strong> (' + percent + '%)</p>' +
+      '<div class="progress"><i style="width:' + percent + '%"></i></div>';
+  };
+  const count = (season) => keys.filter((key) => key.startsWith(season + ':')).length;
+  let html = line(seasons.length > 1 ? 'Serie completa' : 'Episodios vistos', keys.filter((key) => !key.startsWith('0:')).length, detail.data.number_of_episodes || 0);
+  const current = (detail.data.seasons || []).find((season) => season.season_number === detail.season);
+  if (seasons.length > 1 && current) {
+    html += line(detail.season ? 'Temporada ' + detail.season : 'Especiales', count(detail.season), current.episode_count || detail.episodes.length);
+  }
+  box.innerHTML = html;
 }
 
 function renderDetail() {
@@ -1556,16 +1620,7 @@ function renderDetail() {
     '<div><h1>' + esc(title) + '</h1>' + detailMetaHTML(type, data) + '</div>' +
   '</div>' + ratingsRowHTML({ type: type, data: data, vote: data.vote_average });
 
-  html += libraryControlsHTML(type, data);
-  if (type === 'movie') {
-    const entry = getLibraryEntry('movie', data.id);
-    html += '<div class="actions"><button class="btn secondary" type="button" data-mark-movie-watched>' +
-      (entry && entry.status === 'watched' ? '✓ Vista' : 'Marcar como vista') + '</button></div>';
-  }
-  if (trailer) {
-    html += '<div class="actions"><a class="btn" href="https://www.youtube.com/watch?v=' + esc(trailer.key) +
-      '" target="_blank" rel="noopener">▶ Ver tráiler en YouTube</a></div>';
-  }
+  html += libraryControlsHTML(type, data, trailer);
   if (data.overview) {
     html += '<section class="card"><h2>Sinopsis</h2><p>' + esc(data.overview) + '</p></section>';
   }
@@ -1617,6 +1672,7 @@ function bindDetailActions() {
   $$('[data-set-status]').forEach((button) => {
     button.addEventListener('click', async () => {
       upsertLibraryEntry(type, data, { status: button.dataset.setStatus });
+      toast(STATUS_LABELS[button.dataset.setStatus] + ': ' + itemTitle(data));
       if (type === 'movie' && button.dataset.setStatus === 'watched') {
         await writeBackMovie(true);
       }
@@ -1631,6 +1687,7 @@ function bindDetailActions() {
     favoriteButton.addEventListener('click', () => {
       const entry = getLibraryEntry(type, data.id);
       upsertLibraryEntry(type, data, { favorite: !(entry && entry.favorite) });
+      toast(entry && entry.favorite ? 'Quitada de favoritas' : 'Añadida a favoritas');
       renderDetail();
       if (detail.season !== null && type === 'tv') renderSeasonEpisodes();
       loadPlexDetailData();
@@ -1645,16 +1702,6 @@ function bindDetailActions() {
       renderDetail();
       if (detail.season !== null && type === 'tv') renderSeasonEpisodes();
       loadPlexDetailData();
-    });
-  }
-
-  const markMovie = $('[data-mark-movie-watched]');
-  if (markMovie) {
-    markMovie.addEventListener('click', async () => {
-      upsertLibraryEntry('movie', data, { status: 'watched' });
-      await writeBackMovie(true);
-      toast('Película marcada como vista.');
-      renderDetail();
     });
   }
 
@@ -1709,6 +1756,7 @@ async function loadSeason(seasonNumber) {
   const detail = state.detail;
   if (!detail || detail.type !== 'tv') return;
   detail.season = seasonNumber;
+  updateDetailProgress();
   const box = $('#season-episodes');
   const select = $('#season-select');
   if (select) select.value = String(seasonNumber);
@@ -1874,6 +1922,7 @@ function plexSettingsHTML(plex) {
     '<br><span class="small">' + esc(plex.server.uri) + '</span>' +
     '<br><span class="small">Última sincronización: ' + esc(formatDateTime(plex.lastSync)) +
     ' · ' + (plex.cache || []).length + ' títulos en caché local</span></div>' +
+    (plex.lastError ? '<div class="error-box">La última sincronización falló. ' + esc(plex.lastError) + '</div>' : '') +
     '<h3>Bibliotecas a sincronizar</h3>' +
     (sections || '<p class="muted">No se encontraron bibliotecas de series o películas en este servidor.</p>') +
     '<div class="actions">' +
@@ -2010,7 +2059,7 @@ async function runPlexSync() {
     toast('Plex sincronizado: ' + cache.length + ' títulos.');
   } catch (err) {
     refreshPlexSettings();
-    plexMessage(errorHTML(err.message));
+    if (!getPlex().lastError) plexMessage(errorHTML(err.message));
   }
 }
 
