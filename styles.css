@@ -611,3 +611,12 @@ html, body { overflow-x: clip; overscroll-behavior-x: none; }
 .view > h1 { margin: 4px 0 14px; font-size: 1.7rem; }
 .search-field { margin: 0 0 12px; }
 .more-button { width: 100%; margin-top: 16px; }
+.category-field { display: block; margin: 0 0 16px; }
+.category-field select {
+  width: 100%; min-height: 46px; padding: 10px 42px 10px 18px; border-radius: 999px;
+  border: 1px solid var(--border); color: var(--text); font: inherit; font-size: 16px; font-weight: 650;
+  -webkit-appearance: none; appearance: none;
+  background: #1b2233 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23aab4c8' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 16px center / 18px;
+}
+.category-field select.active { border-color: var(--accent); color: var(--accent); }
+.category-field option { color: #111; background: #fff; }

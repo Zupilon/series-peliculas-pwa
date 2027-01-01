@@ -11,7 +11,7 @@ Diseño oscuro azulado casi negro con acento amarillo tipo Plex, pensado primero
 para iPhone y usable también en escritorio. Sin paso de compilación: HTML, CSS
 y JavaScript vanilla que cualquier alojamiento estático sirve tal cual.
 
-**Versión actual: v22** (visible en Ajustes).
+**Versión actual: v23** (visible en Ajustes).
 
 ## Funciones
 
@@ -20,7 +20,7 @@ y JavaScript vanilla que cualquier alojamiento estático sirve tal cual.
   estrenar), «Seguir viendo» de Plex y todas tus series por estado.
 - **Películas**: las que quieres ver, «Seguir viendo» de Plex y tus películas.
 - **Descubrir**: buscador, tendencias, populares, en emisión, en cartelera,
-  próximos estrenos y mejor valoradas, con filtro Todo / Series / Películas.
+  próximos estrenos y mejor valoradas, con filtro por tipo y por categoría.
 - **Ficha de serie**: sinopsis, géneros, estado, cadena, fechas, próximo y
   último episodio, reparto, tráiler de YouTube, recomendaciones, dónde verla
   en España, temporadas y episodios marcables con progreso.

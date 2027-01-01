@@ -167,17 +167,42 @@ async function posterWorker() {
 
 /* ---------------- Descubrir ---------------- */
 
+// Categorías de TMDB. Series y películas usan números distintos para lo mismo.
+const CATEGORIES = [
+  ['accion', 'Acción', 10759, 28], ['animacion', 'Animación', 16, 16], ['aventura', 'Aventura', 10759, 12],
+  ['belica', 'Bélica', 10768, 10752], ['ciencia-ficcion', 'Ciencia ficción', 10765, 878], ['comedia', 'Comedia', 35, 35],
+  ['crimen', 'Crimen', 80, 80], ['documental', 'Documental', 99, 99], ['drama', 'Drama', 18, 18],
+  ['familiar', 'Familiar', 10751, 10751], ['fantasia', 'Fantasía', 10765, 14], ['historia', 'Historia', 0, 36],
+  ['infantil', 'Infantil', 10762, 0], ['misterio', 'Misterio', 9648, 9648], ['musica', 'Música', 0, 10402],
+  ['reality', 'Reality', 10764, 0], ['romance', 'Romance', 0, 10749], ['suspense', 'Suspense', 0, 53],
+  ['terror', 'Terror', 0, 27], ['western', 'Western', 37, 37]
+].map((row) => ({ key: row[0], name: row[1], tv: row[2], movie: row[3] }));
+
+const discover = { run: 0 };
+
+function categoryOptionsHTML() {
+  const type = state.searchType;
+  return '<option value="">Todas las categorías</option>' + CATEGORIES
+    .filter((category) => type === 'all' || category[type])
+    .map((category) => '<option value="' + category.key + '"' + (state.category === category.key ? ' selected' : '') + '>' + category.name + '</option>')
+    .join('');
+}
+
 function renderDiscover(view) {
-  const chips = [['all', 'Todo'], ['tv', 'Series'], ['movie', 'Películas']];
+  const types = [['all', 'Todo'], ['tv', 'Series'], ['movie', 'Películas']];
   view.innerHTML = '<h1>Descubrir</h1>' +
     '<label class="field search-field"><span class="visually-hidden">Buscar series y películas</span>' +
       '<input id="search-input" type="search" autocomplete="off" enterkeyhint="search" placeholder="Buscar series y películas" value="' + esc(state.searchQuery) + '"></label>' +
-    '<div class="filter-chips" role="group" aria-label="Filtrar">' +
-      chips.map((chip) => '<button type="button" data-search-type="' + chip[0] + '" aria-pressed="' + (state.searchType === chip[0]) + '" class="' +
-        (state.searchType === chip[0] ? 'active' : '') + '">' + chip[1] + '</button>').join('') +
-    '</div><div id="discover-body"></div>';
+    '<div class="segmented" role="group" aria-label="Series o películas">' +
+      types.map((type) => '<button type="button" data-search-type="' + type[0] + '" aria-pressed="' + (state.searchType === type[0]) + '" class="' +
+        (state.searchType === type[0] ? 'active' : '') + '">' + type[1] + '</button>').join('') +
+    '</div>' +
+    '<label class="category-field"><span class="visually-hidden">Categoría</span>' +
+      '<select id="category-select" class="' + (state.category ? 'active' : '') + '">' + categoryOptionsHTML() + '</select></label>' +
+    '<div id="discover-body"></div>';
 
   const input = $('#search-input', view);
+  const select = $('#category-select', view);
   let wait = null;
   input.addEventListener('input', () => {
     state.searchQuery = input.value;
@@ -185,6 +210,11 @@ function renderDiscover(view) {
     wait = setTimeout(paintDiscover, 350);
   });
   input.addEventListener('keydown', (event) => { if (event.key === 'Enter') input.blur(); });
+  select.addEventListener('change', () => {
+    state.category = select.value;
+    select.classList.toggle('active', Boolean(state.category));
+    paintDiscover();
+  });
   $$('[data-search-type]', view).forEach((button) => {
     button.addEventListener('click', () => {
       state.searchType = button.dataset.searchType;
@@ -192,6 +222,10 @@ function renderDiscover(view) {
         other.classList.toggle('active', other === button);
         other.setAttribute('aria-pressed', String(other === button));
       });
+      const category = CATEGORIES.find((item) => item.key === state.category);
+      if (category && state.searchType !== 'all' && !category[state.searchType]) state.category = '';
+      select.innerHTML = categoryOptionsHTML();
+      select.classList.toggle('active', Boolean(state.category));
       paintDiscover();
     });
   });
@@ -200,36 +234,98 @@ function renderDiscover(view) {
 
 function paintDiscover() {
   if (!$('#discover-body')) return;
-  if (state.searchQuery.trim()) runSearch();
+  discover.run += 1;
+  if (state.searchQuery.trim() || state.category) runSearch();
   else paintCatalog();
+}
+
+// Una página de resultados: por título, por categoría o por las dos cosas.
+async function discoverPage(query, type, category, page) {
+  const withType = (items, itemsType) => (items || []).map((item) => Object.assign({}, item, { media_type: itemsType }));
+  if (query) {
+    const data = await tmdbFetch('/search/' + (type === 'all' ? 'multi' : type), { query: query, include_adult: 'false', page: page });
+    const items = (type === 'all' ? data.results || [] : withType(data.results, type))
+      .filter((item) => item.media_type === 'tv' || item.media_type === 'movie')
+      .filter((item) => !category || (category[item.media_type] && (item.genre_ids || []).includes(category[item.media_type])));
+    return { items: items, more: page < (data.total_pages || 1) };
+  }
+  const types = (type === 'all' ? ['tv', 'movie'] : [type]).filter((one) => category[one]);
+  const pages = await Promise.all(types.map((one) => tmdbFetch('/discover/' + one, {
+    with_genres: category[one], sort_by: 'popularity.desc', include_adult: 'false', page: page
+  })));
+  const items = pages.reduce((all, data, index) => all.concat(withType(data.results, types[index])), [])
+    .sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
+  return { items: items, more: page < Math.min(500, Math.max.apply(null, pages.map((data) => data.total_pages || 1))) };
 }
 
 async function runSearch() {
   const box = $('#discover-body');
   if (!box) return;
+  const run = discover.run;
   const query = state.searchQuery.trim();
   const type = state.searchType;
-  box.innerHTML = loadingHTML('Buscando «' + query + '»…');
-  const current = () => box.isConnected && state.searchQuery.trim() === query && state.searchType === type;
+  const category = CATEGORIES.find((item) => item.key === state.category) || null;
+  const current = () => box.isConnected && run === discover.run;
+  const shown = new Set();
+  let page = 0;
+
+  // Al buscar por título y categoría puede no quedar nada en una página: se miran hasta 5.
+  async function loadMore() {
+    const fresh = [];
+    let more = true;
+    for (let tries = 0; more && fresh.length < 10 && tries < 5; tries++) {
+      const result = await discoverPage(query, type, category, page + 1);
+      page += 1;
+      more = result.more;
+      result.items.forEach((item) => {
+        const key = item.media_type + ':' + item.id;
+        if (!shown.has(key)) { shown.add(key); fresh.push(item); }
+      });
+    }
+    return { html: fresh.map((item) => posterCardHTML(item)).join(''), more: more };
+  }
+
+  box.innerHTML = loadingHTML(query ? 'Buscando «' + query + '»…' : 'Cargando…');
   try {
-    const data = await tmdbFetch('/search/' + (type === 'all' ? 'multi' : type), { query: query, include_adult: 'false' });
+    const first = await loadMore();
     if (!current()) return;
-    const results = (data.results || [])
-      .map((item) => (type === 'all' ? item : Object.assign({}, item, { media_type: type })))
-      .filter((item) => item.media_type === 'tv' || item.media_type === 'movie');
-    box.innerHTML = results.length
-      ? '<div class="grid">' + results.map((item) => posterCardHTML(item)).join('') + '</div>'
-      : '<div class="empty">Sin resultados para «' + esc(query) + '». Prueba con el título original o sin acentos.</div>';
+    if (!first.html) {
+      box.innerHTML = '<div class="empty">' + (query
+        ? 'Sin resultados para «' + esc(query) + '»' + (category ? ' en ' + category.name + '. Prueba con todas las categorías.' : '. Prueba con el título original o sin acentos.')
+        : 'No hay títulos en esta categoría.') + '</div>';
+      return;
+    }
+    box.innerHTML = '<div class="grid">' + first.html + '</div>' +
+      (first.more ? '<button class="btn secondary more-button" type="button" id="discover-more">Ver más</button>' : '');
     verifyPlexMovies();
   } catch (err) {
     if (current()) box.innerHTML = errorHTML(err.message, 'retry-search');
+    return;
   }
+  const button = $('#discover-more', box);
+  if (!button) return;
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    button.textContent = 'Cargando…';
+    try {
+      const next = await loadMore();
+      if (!current()) return;
+      $('.grid', box).insertAdjacentHTML('beforeend', next.html);
+      if (!next.more) button.remove();
+      verifyPlexMovies();
+    } catch (err) {
+      toast(err.message);
+    }
+    button.disabled = false;
+    button.textContent = 'Ver más';
+  });
 }
 
 async function paintCatalog() {
   const box = $('#discover-body');
   if (!box) return;
-  const current = () => box.isConnected && !state.searchQuery.trim();
+  const run = discover.run;
+  const current = () => box.isConnected && run === discover.run;
   if (!state.homeCache) {
     box.innerHTML = loadingHTML('Cargando tendencias, series y películas…');
     try {
