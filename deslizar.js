@@ -5,7 +5,7 @@
    menú anterior, o salir de la ficha. Lejos de los bordes no actúa, para no
    estorbar a las filas que se desplazan en horizontal. */
 
-const SWIPE_TABS = ['home', 'search', 'library', 'settings'];
+const SWIPE_TABS = ['home', 'library', 'settings', 'search'];
 const SWIPE_EDGE = 44;      // ancho de la zona del borde
 const SWIPE_COMMIT = 70;    // recorrido mínimo para cambiar
 

@@ -303,6 +303,7 @@ h1, h2, h3 { line-height: 1.15; }
   min-width: 0;
 }
 .poster-wrap {
+  display: block;
   position: relative;
   border-radius: 14px;
   overflow: hidden;
@@ -336,7 +337,7 @@ h1, h2, h3 { line-height: 1.15; }
   font-size: 0.92rem;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
-.poster-meta { color: var(--muted); font-size: 0.8rem; }
+.poster-meta { display: block; color: var(--muted); font-size: 0.8rem; }
 
 .grid {
   display: grid;
@@ -460,7 +461,7 @@ h1, h2, h3 { line-height: 1.15; }
 .check-row input { width: 22px; height: 22px; accent-color: var(--accent); }
 
 .continue-card { flex: 0 0 240px; }
-.continue-card .poster-wrap { aspect-ratio: 16 / 9; }
+.continue-card .poster-wrap { aspect-ratio: 2 / 3; }
 
 .setup-steps li { margin: 8px 0; }
 .footer-note { color: var(--muted); font-size: 0.82rem; margin-top: 26px; text-align: center; }
@@ -474,21 +475,6 @@ h1, h2, h3 { line-height: 1.15; }
 
 
 /* ---------- Línea de diseño inicial (amarillo tipo Plex) ---------- */
-.home-search {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  background: rgba(255,255,255,0.08);
-  border: 1px solid var(--border);
-  color: var(--muted);
-  border-radius: 999px;
-  padding: 14px 18px;
-  min-height: 52px;
-  text-align: left;
-  margin-bottom: 14px;
-}
-.home-search span:first-child { color: var(--accent); font-size: 1.2rem; }
 .filter-chips { display: flex; gap: 9px; overflow-x: auto; padding: 2px 2px 12px; -webkit-overflow-scrolling: touch; }
 .filter-chips button {
   flex: 0 0 auto;

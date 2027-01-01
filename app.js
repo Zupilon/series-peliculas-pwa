@@ -1,14 +1,14 @@
 'use strict';
 
-/* Visto y No Visto v16
+/* Visto y No Visto v17
    PWA sin compilación: TMDB como catálogo y Plex como biblioteca propia.
    TMDB se consulta a través de la función central tmdb-proxy de Supabase,
-   así nadie tiene que pegar su propio token. El token de Plex vive solo en
-   localStorage de este navegador; la lista y el progreso se sincronizan
-   con la cuenta (ver cuenta.js). */
+   así nadie tiene que pegar su propio token. La lista y el progreso se
+   sincronizan con la cuenta (cuenta.js), y el enlace con Plex también,
+   cifrado (plex-cuenta.js). */
 
-const APP_VERSION = 'v16';
-const APP_VERSION_NUMBER = 16;
+const APP_VERSION = 'v17';
+const APP_VERSION_NUMBER = 17;
 
 // Sin zoom (pedido por Alvaro): bloquea el pellizco y el doble toque que
 // amplían en iOS, sin interferir con botones ni con el scroll.
@@ -307,6 +307,7 @@ function getPlex() {
 
 function savePlex(plex) {
   writeJSON(LS.plex, plex);
+  schedulePlexLinkSave();
 }
 
 function plexClientId() {
@@ -439,6 +440,19 @@ function parsePlexGuids(item) {
     if (match) guids[match[1].toLowerCase()] = match[2];
   });
   return guids;
+}
+
+const PLEX_CACHE_VERSION = 2;
+const PLEX_MIN_MOVIE_MS = 10 * 60 * 1000;
+
+// Fichas de Plex que no son el título de verdad: en la papelera, sin archivo,
+// series sin episodios o vídeos tan cortos que son un tráiler.
+function plexItemIsReal(item, type) {
+  if (item.deletedAt) return false;
+  if (type === 'tv') return item.leafCount === undefined || Number(item.leafCount) > 0;
+  if (Array.isArray(item.Media) && !item.Media.length) return false;
+  const duration = Number(item.duration) || 0;
+  return !duration || duration >= PLEX_MIN_MOVIE_MS;
 }
 
 function plexCacheIndex() {
@@ -648,6 +662,7 @@ async function syncPlex(onProgress) {
       { timeoutMs: 30000 }
     );
     plexMetadataArray(payload).forEach((item) => {
+      if (!plexItemIsReal(item, section.type === 'show' ? 'tv' : 'movie')) return;
       cache.push({
         ratingKey: String(item.ratingKey),
         type: section.type === 'show' ? 'tv' : 'movie',
@@ -689,6 +704,7 @@ async function syncPlex(onProgress) {
   const updated = getPlex();
   updated.cache = cache;
   updated.continueWatching = continueWatching;
+  updated.cacheVersion = PLEX_CACHE_VERSION;
   updated.lastSync = Date.now();
   savePlex(updated);
 
@@ -726,7 +742,7 @@ async function maybeAutoSyncPlex() {
   const plex = getPlex();
   if (!plex.server) return;
   const now = Date.now();
-  if (now - (plex.lastSync || 0) < PLEX_AUTO_SYNC_MS) return;
+  if (plex.cacheVersion === PLEX_CACHE_VERSION && now - (plex.lastSync || 0) < PLEX_AUTO_SYNC_MS) return;
   if (now - (plex.lastAutoSyncAttempt || 0) < PLEX_AUTO_RETRY_MS) return;
   plex.lastAutoSyncAttempt = now;
   savePlex(plex);
@@ -837,7 +853,7 @@ async function fetchPlexEpisodes(showRatingKey) {
     plex.server.accessToken,
     { timeoutMs: 20000 }
   );
-  const episodes = plexMetadataArray(payload).map((item) => ({
+  const episodes = plexMetadataArray(payload).filter((item) => !item.deletedAt).map((item) => ({
     ratingKey: String(item.ratingKey),
     title: item.title || '',
     season: item.parentIndex !== undefined ? Number(item.parentIndex) : null,
@@ -975,9 +991,7 @@ function homeTopHTML() {
     ['tv', 'Series'],
     ['movie', 'Películas']
   ];
-  return '<button class="home-search" type="button" data-nav-go="search" aria-label="Buscar series y películas">' +
-      '<span aria-hidden="true">⌕</span><span>Buscar series y películas…</span></button>' +
-    '<div class="filter-chips" role="group" aria-label="Filtrar inicio">' +
+  return '<div class="filter-chips" role="group" aria-label="Filtrar inicio">' +
       chips.map((chip) =>
         '<button type="button" data-home-filter="' + chip[0] + '" class="' +
         (state.homeFilter === chip[0] ? 'active' : '') + '">' + chip[1] + '</button>'
@@ -1409,7 +1423,8 @@ function plexPanelHTML(type, data) {
   } else {
     details = '<p>' + (item.viewCount > 0
       ? 'La has visto en Plex' + (item.lastViewedAt ? ' (última vez: ' + esc(formatDate(new Date(item.lastViewedAt * 1000).toISOString().slice(0, 10))) + ')' : '') + '.'
-      : 'La tienes en Plex y aún no consta como vista.') + '</p>';
+      : 'La tienes en Plex y aún no consta como vista.') + '</p>' +
+      '<p id="plex-movie-file" class="small muted"></p>';
   }
   const openUrl = plex.server.machineId
     ? 'https://app.plex.tv/desktop/#!/server/' + encodeURIComponent(plex.server.machineId) +
@@ -1424,8 +1439,32 @@ function plexPanelHTML(type, data) {
     '</section>';
 }
 
+// Enseña qué archivo de Plex hay detrás, por si está mal identificado.
+async function loadPlexMovieFile() {
+  const detail = state.detail;
+  const plex = getPlex();
+  if (!plex.server || !$('#plex-movie-file')) return;
+  const match = findPlexMatch('movie', detail.id, itemTitle(detail.data), itemYear(detail.data));
+  if (!match) return;
+  try {
+    const payload = await plexFetch(plex.server.uri, '/library/metadata/' + encodeURIComponent(match.item.ratingKey), plex.server.accessToken);
+    const item = plexMetadataArray(payload)[0];
+    const box = $('#plex-movie-file');
+    if (!item || !box || state.detail !== detail) return;
+    const media = (item.Media || [])[0] || {};
+    const file = String((((media.Part || [])[0]) || {}).file || '').split(/[\\/]/).pop();
+    const minutes = Math.round((Number(media.duration || item.duration) || 0) / 60000);
+    box.textContent = [
+      file ? 'Archivo: ' + file : 'Plex no indica ningún archivo',
+      minutes ? minutes + ' min' : '',
+      item.librarySectionTitle ? 'Biblioteca «' + item.librarySectionTitle + '»' : ''
+    ].filter(Boolean).join(' · ') + '. Si no es esta película, corrígela en Plex con «Corregir coincidencia».';
+  } catch (err) { /* sin servidor a mano no hay nada que añadir */ }
+}
+
 async function loadPlexDetailData() {
   const detail = state.detail;
+  if (detail && detail.data && detail.type === 'movie') { loadPlexMovieFile(); return; }
   if (!detail || !detail.data || detail.type !== 'tv') return;
   const plex = getPlex();
   if (!plex.server) return;
@@ -1813,7 +1852,7 @@ function renderSettings(view) {
     '</div></section>' +
 
     '<section class="card"><h2>Tus datos</h2>' +
-      '<p class="muted">Mi lista, favoritas y progreso de episodios se guardan <strong>en tu cuenta</strong> y aparecen en todos los dispositivos donde entres. El token de Plex no: ese se queda solo en este navegador.</p>' +
+      '<p class="muted">Mi lista, favoritas y progreso de episodios se guardan <strong>en tu cuenta</strong> y aparecen en todos los dispositivos donde entres. La conexión con Plex también, cifrada, salvo que lo desactives en el apartado de Plex.</p>' +
       '<div class="actions">' +
         '<button class="btn secondary" type="button" id="export-data">Exportar copia JSON</button>' +
         '<label class="btn secondary" for="import-data-file" style="cursor:pointer">Importar copia JSON</label>' +
@@ -1862,7 +1901,7 @@ function plexSettingsHTML(plex) {
           '<label class="field"><span>X-Plex-Token</span>' +
           '<input id="plex-manual-token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Pega tu token de Plex"></label>' +
           '<button class="btn secondary" type="submit">Conectar manualmente</button>' +
-          '<p class="small muted">El token de Plex equivale a una contraseña de tu cuenta: se guarda solo en este navegador, no lo compartas. Si la app está en HTTPS y tu servidor responde por HTTP en una IP local, el navegador puede bloquear la llamada; en ese caso usa «Conectar con Plex» (conexión plex.direct) o entra estando en casa o por tu VPN. No abras el puerto 32400 a internet.</p>' +
+          '<p class="small muted">El token de Plex equivale a una contraseña de tu cuenta: no lo compartas. Se guarda en este navegador y, cifrado, en tu cuenta. Si la app está en HTTPS y tu servidor responde por HTTP en una IP local, el navegador puede bloquear la llamada; en ese caso usa «Conectar con Plex» (conexión plex.direct) o entra estando en casa o por tu VPN. No abras el puerto 32400 a internet.</p>' +
         '</form>' +
       '</details>' +
       '<div id="plex-message"></div>' +
@@ -1897,7 +1936,8 @@ function plexTogglesHTML(plex) {
       '<label class="switch"><input type="checkbox" id="plex-import-watched" ' + (plex.importWatched ? 'checked' : '') + '><i></i></label></div>' +
     '<div class="switch-row"><div><strong>Marcar también en Plex</strong>' +
       '<p>Cuando marques un episodio o película como vista en Visto y No Visto, márcalo también en tu Plex. Solo con coincidencia segura por identificador TMDB.</p></div>' +
-      '<label class="switch"><input type="checkbox" id="plex-write-back" ' + (plex.writeBack ? 'checked' : '') + '><i></i></label></div>';
+      '<label class="switch"><input type="checkbox" id="plex-write-back" ' + (plex.writeBack ? 'checked' : '') + '><i></i></label></div>' +
+    plexRememberHTML(plex);
 }
 
 function plexMessage(html) {
@@ -1933,6 +1973,8 @@ function bindPlexSettings() {
       toast(writeToggle.checked ? 'Lo que marques aquí se marcará también en Plex.' : 'Ya no se escribirá en Plex.');
     });
   }
+
+  bindPlexRemember();
 
   const pinButton = $('#plex-connect-pin');
   if (pinButton) pinButton.addEventListener('click', startPlexPinFlow);
@@ -1990,6 +2032,7 @@ function bindPlexSettings() {
   if (disconnectButton) {
     disconnectButton.addEventListener('click', () => {
       disconnectPlex();
+      forgetPlexLink().catch(() => {});
       toast('Plex desconectado. Tu lista se queda como estaba.');
       refreshPlexSettings();
     });

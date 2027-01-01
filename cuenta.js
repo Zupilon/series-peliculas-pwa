@@ -358,6 +358,7 @@ async function afterLogin(session) {
   } catch (err) {
     toast('Has entrado, pero no se pudo sincronizar todavía.');
   }
+  startPlexLink().catch(() => {});
 }
 
 function randomVerifier() {
@@ -503,6 +504,8 @@ async function logout() {
   if (session) {
     try { await sbRequest('/auth/v1/logout?scope=local', { method: 'POST', body: {} }, session.access_token); } catch (err) { /* caduca sola */ }
   }
+  // Si Plex ya está a salvo en la cuenta, no se deja su clave en este aparato.
+  if (session && getPlex().server && localStorage.getItem(LS_PLEX_LINK.saved) === plexLinkPrint(session.user.id, plexLinkFrom(getPlex()))) disconnectPlex();
   if (synced && session) {
     clearLocalData();
     localStorage.setItem(LS_ACCOUNT.owner, session.user.id);
@@ -596,7 +599,7 @@ function renderAuth(view) {
   }
 
   view.innerHTML = '<div class="auth-screen">' +
-    '<div class="auth-brand"><img src="icons/icon.svg?v=16" alt="" width="84" height="84">' +
+    '<div class="auth-brand"><img src="icons/icon.svg?v=17" alt="" width="84" height="84">' +
       '<p class="auth-name">Visto y <em>No Visto</em></p>' +
       '<p class="muted">Tus series y películas: lo que has visto y lo que te queda.</p></div>' +
     '<section class="card auth-card">' + body + '</section>' +
@@ -749,7 +752,10 @@ async function startAccount() {
     await handleAuthReturn();
   }
   render();
-  if (hadSession && !needsAuth()) scheduleSync(0);
+  if (hadSession && !needsAuth()) {
+    scheduleSync(0);
+    if (!returning) startPlexLink().catch(() => {});
+  }
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') scheduleSync(300);

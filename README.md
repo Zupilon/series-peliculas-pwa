@@ -11,11 +11,11 @@ Diseño oscuro azulado casi negro con acento amarillo tipo Plex, pensado primero
 para iPhone y usable también en escritorio. Sin paso de compilación: HTML, CSS
 y JavaScript vanilla que cualquier alojamiento estático sirve tal cual.
 
-**Versión actual: v16** (visible en Ajustes).
+**Versión actual: v17** (visible en Ajustes).
 
 ## Funciones
 
-- **Inicio**: buscador redondeado, chips Todo / Series /
+- **Inicio**: chips Todo / Series /
   Películas, destacado grande con fondo, bloque «Seguir viendo» de Plex,
   tendencias de la semana, series y películas populares, series en emisión,
   películas en cartelera y próximos estrenos, mejor valoradas.
@@ -142,7 +142,7 @@ tu servidor (remota y relay de Plex) y se queda con la que funcione, así
 que fuera de casa sincroniza si tu servidor tiene el acceso remoto o el
 relay activado, sin abrir puertos.
 
-Los tokens de Plex se guardan **solo en tu navegador** y las llamadas van
+Los tokens de Plex se guardan en tu navegador y, cifrados, en tu cuenta; las llamadas van
 directas de tu navegador a tu servidor. «Desconectar Plex» borra tokens y
 caché local sin tocar tu lista.
 
@@ -153,7 +153,9 @@ caché local sin tocar tu lista.
   navegador para usar la app sin conexión. Si cambias algo en dos dispositivos,
   gana el cambio más reciente de cada título o episodio. También puedes
   **Exportar/Importar copia JSON** en Ajustes. La copia no incluye tokens.
-- **Token de Plex**: solo en tu navegador, nunca en este repositorio.
+- **Enlace con Plex**: en tu navegador y, si está activado «Recordar Plex en mi
+  cuenta», cifrado en Supabase Vault (tabla `series_plex_links` y funciones
+  `*_plex_link`). Nunca en este repositorio.
 - **Token de TMDB**: secreto del servidor en Supabase, nunca en el navegador ni en este repositorio.
 - **Caché de Plex**: copia local de los títulos de tu biblioteca para pintar
   distintivos sin llamar a tu servidor en cada pantalla.
@@ -168,6 +170,7 @@ caché local sin tocar tu lista.
 | `supabase-series.sql` | Tabla y permisos de la base de datos |
 | `privacidad.html` | Política de privacidad |
 | `proximos.js` | Próximos capítulos de Inicio |
+| `plex-cuenta.js` | Recordar el enlace con Plex en la cuenta |
 | `deslizar.js` | Cambiar de menú deslizando desde el borde |
 | `cuenta.js` | Inicio de sesión, registro, Google y sincronización |
 | `supabase/functions/tmdb-proxy/` | Función central que consulta TMDB con el token en secreto |
