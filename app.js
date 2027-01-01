@@ -1,14 +1,14 @@
 'use strict';
 
-/* Visto y No Visto v15
+/* Visto y No Visto v16
    PWA sin compilación: TMDB como catálogo y Plex como biblioteca propia.
    TMDB se consulta a través de la función central tmdb-proxy de Supabase,
    así nadie tiene que pegar su propio token. El token de Plex vive solo en
    localStorage de este navegador; la lista y el progreso se sincronizan
    con la cuenta (ver cuenta.js). */
 
-const APP_VERSION = 'v15';
-const APP_VERSION_NUMBER = 15;
+const APP_VERSION = 'v16';
+const APP_VERSION_NUMBER = 16;
 
 // Sin zoom (pedido por Alvaro): bloquea el pellizco y el doble toque que
 // amplían en iOS, sin interferir con botones ni con el scroll.
