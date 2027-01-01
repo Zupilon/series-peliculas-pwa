@@ -1,11 +1,11 @@
 'use strict';
 
-/* Visto y No Visto v2
+/* Visto y No Visto v3
    PWA sin compilación: TMDB como catálogo y Plex como biblioteca propia.
    Tokens y datos personales viven solo en localStorage de este navegador. */
 
-const APP_VERSION = 'v2';
-const APP_VERSION_NUMBER = 2;
+const APP_VERSION = 'v3';
+const APP_VERSION_NUMBER = 3;
 const TMDB_BASE = 'https://api.themoviedb.org/3';
 const TMDB_IMG = 'https://image.tmdb.org/t/p/';
 const PLEX_TV = 'https://plex.tv';
@@ -2224,6 +2224,18 @@ function showUpdateBanner(published) {
   banner.hidden = false;
 }
 
+// Espera a que termine de instalarse el service worker nuevo (máximo 10 s).
+function waitForInstalled(worker) {
+  return new Promise((resolve) => {
+    if (!worker || worker.state !== 'installing') return resolve();
+    const timer = setTimeout(resolve, 10000);
+    worker.addEventListener('statechange', () => {
+      clearTimeout(timer);
+      resolve();
+    }, { once: true });
+  });
+}
+
 async function applyUpdate() {
   const registration = state.swRegistration;
   const targetVersion = state.updateVersion ? String(state.updateVersion.versionNumber) : 'next';
@@ -2232,12 +2244,17 @@ async function applyUpdate() {
     try {
       await registration.update();
     } catch (err) { /* seguimos con el worker en espera si lo hay */ }
+    await waitForInstalled(registration.installing);
     if (registration.waiting) {
       registration.waiting.postMessage({ type: 'SKIP_WAITING' });
       return;
     }
   }
-  // Sin service worker en espera (p. ej. primera instalación), una recarga basta.
+  // Sin service worker en espera: se renueva la página saltándose la caché.
+  sessionStorage.removeItem('sp_reloading_for_version');
+  try {
+    await fetch('./', { cache: 'reload' });
+  } catch (err) { /* sin conexión: la recarga usará la copia guardada */ }
   window.location.reload();
 }
 

@@ -1,12 +1,12 @@
-const CACHE_NAME = 'series-peliculas-pwa-v2';
+const CACHE_NAME = 'series-peliculas-pwa-v3';
 const APP_SHELL = [
   './',
   'index.html',
-  'styles.css',
-  'app.js',
+  'styles.css?v=3',
+  'app.js?v=3',
   'manifest.webmanifest',
   'version.json',
-  'icons/icon.svg',
+  'icons/icon.svg?v=3',
   'icons/icon-192.png',
   'icons/icon-512.png',
   'icons/apple-touch-icon.png'
@@ -14,7 +14,10 @@ const APP_SHELL = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL))
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(
+      // «reload» evita guardar copias antiguas de la caché del navegador.
+      APP_SHELL.map((url) => new Request(url, { cache: 'reload' }))
+    ))
   );
 });
 
@@ -53,7 +56,7 @@ self.addEventListener('fetch', (event) => {
   // Navegación: red primero y, si falla, la copia cacheada (nunca pantalla en blanco).
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: 'no-cache' })
         .then((response) => {
           const copy = response.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put('index.html', copy));
@@ -66,7 +69,7 @@ self.addEventListener('fetch', (event) => {
 
   // Resto del app shell: red primero con respaldo en caché.
   event.respondWith(
-    fetch(request)
+    fetch(request, { cache: 'no-cache' })
       .then((response) => {
         if (response.ok) {
           const copy = response.clone();

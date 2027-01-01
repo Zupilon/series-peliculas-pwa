@@ -11,7 +11,7 @@ Diseño oscuro azulado casi negro con acento amarillo tipo Plex, pensado primero
 para iPhone y usable también en escritorio. Sin paso de compilación: HTML, CSS
 y JavaScript vanilla que cualquier alojamiento estático sirve tal cual.
 
-**Versión actual: v2** (visible en la cabecera y en Ajustes).
+**Versión actual: v3** (visible en la cabecera y en Ajustes).
 
 ## Funciones
 
@@ -64,7 +64,8 @@ Opciones futuras cuando se quiera publicar:
 
 Cada vez que se suba una versión nueva hay que subir también el número de
 versión en `app.js` (`APP_VERSION`), `version.json` y la caché de `sw.js`
-(`series-peliculas-pwa-vN`), para que los móviles detecten la actualización.
+(`series-peliculas-pwa-vN`), y el `?v=N` de los archivos en `index.html` y
+`sw.js`, para que los móviles detecten la actualización.
 
 ## Instalar en iPhone
 
