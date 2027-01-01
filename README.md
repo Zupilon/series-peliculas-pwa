@@ -11,7 +11,7 @@ Diseño oscuro azulado casi negro con acento amarillo tipo Plex, pensado primero
 para iPhone y usable también en escritorio. Sin paso de compilación: HTML, CSS
 y JavaScript vanilla que cualquier alojamiento estático sirve tal cual.
 
-**Versión actual: v4** (visible en la cabecera y en Ajustes).
+**Versión actual: v5** (visible en la cabecera y en Ajustes).
 
 ## Funciones
 
@@ -32,20 +32,35 @@ y JavaScript vanilla que cualquier alojamiento estático sirve tal cual.
   distintivo «EN TU PLEX», panel en la ficha con lo que tienes y el siguiente
   episodio sin ver, importar vistos desde Plex y, si lo activas, marcar
   también en Plex lo que marques en la app.
-- **Cuenta y sincronización**: en Ajustes puedes crear una cuenta con
-  correo y contraseña (o continuar con Google) para sincronizar Mi lista,
-  favoritas y progreso entre dispositivos mediante Supabase. Sin sesión,
-  todo sigue en local. Los tokens de TMDB y Plex nunca se sincronizan.
 - **Actualizaciones**: botón «Buscar actualización» en Ajustes; avisa solo si
   la versión publicada es más nueva y actualizar no borra tus datos.
 
 ## Estado del repositorio y publicación
 
-Este repositorio es **público** y la app está publicada con GitHub Pages
-en <https://zupilon.github.io/series-peliculas-pwa/>. El código no
-contiene ningún secreto: la clave publicable de Supabase es pública por
-diseño (el acceso lo controla RLS) y los tokens de TMDB/Plex los mete
-cada usuario en su navegador.
+Este repositorio es **privado de momento, por decisión de Alvaro**. Mientras
+sea privado **no se puede publicar gratis con GitHub Pages** (el plan gratuito
+de GitHub solo ofrece Pages en repositorios públicos), así que Pages no está
+activado y la app todavía no tiene URL pública.
+
+Opciones futuras cuando se quiera publicar:
+
+1. **Hacer público el repositorio** y activar GitHub Pages (pasos abajo).
+   El código no contiene ningún secreto: los tokens los mete cada usuario en
+   su navegador, así que hacerlo público no expone claves.
+2. **Usar otro alojamiento gratuito compatible con repositorio privado**
+   (por ejemplo Cloudflare Pages, Netlify o Vercel conectados al repo privado),
+   manteniendo el repo privado.
+
+### Activar GitHub Pages (solo si el repo se hace público)
+
+1. En GitHub, abre el repositorio `Zupilon/series-peliculas-pwa`.
+2. Si sigue privado: **Settings → General → Danger Zone → Change visibility**
+   y hazlo público.
+3. Ve a **Settings → Pages**.
+4. En «Build and deployment», elige **Deploy from a branch**.
+5. Rama: **main**, carpeta: **/ (root)**. Guarda.
+6. En unos minutos la app quedará en
+   <https://zupilon.github.io/series-peliculas-pwa/>
 
 Cada vez que se suba una versión nueva hay que subir también el número de
 versión en `app.js` (`APP_VERSION`), `version.json` y la caché de `sw.js`
@@ -60,6 +75,21 @@ versión en `app.js` (`APP_VERSION`), `version.json` y la caché de `sw.js`
 
 En Android/Chrome: menú ⋮ → «Instalar aplicación» o «Añadir a pantalla de
 inicio».
+
+## Cuentas (Supabase)
+
+La app pide iniciar sesión o registrarse con correo o con Google.
+Configuración del proyecto `seriesapp`, en **Authentication**:
+
+- **URL Configuration**: Site URL y Redirect URL
+  `https://zupilon.github.io/series-peliculas-pwa/`
+- **Providers → Google**: activado, con el ID de cliente y el secreto de Google
+  Cloud. En Google Cloud, la URI de redireccionamiento autorizada es
+  `https://vibnnllkctaawmhtnotf.supabase.co/auth/v1/callback`
+
+Si Google no está activado en Supabase, el botón lo avisa y se puede entrar
+con correo. La clave de `cuenta.js` es la pública; la `service_role` y el
+secreto de Google **nunca** van en este repositorio.
 
 ## Conectar TMDB (necesario para el catálogo)
 
@@ -112,16 +142,11 @@ caché local sin tocar tu lista.
 
 ## Dónde viven tus datos
 
-- **Mi lista, favoritas y progreso**: en el dispositivo (localStorage) y, si
-  inicias sesión en **Ajustes → Cuenta y sincronización**, también en tu
-  cuenta de Supabase (proyecto propio `seriesapp`, tabla
-  `series_user_data`, con seguridad por filas: cada usuario solo accede a su
-  fila; el SQL de la tabla está en `supabase-series.sql`). La fusión es en
-  unión, sin borrar datos. Sin sesión quedan solo en local; también puedes
-  moverlos con **Exportar/Importar copia JSON**. La copia no incluye tokens.
-  Para «Continuar con Google» hay que añadir la URL de la app a las Redirect
-  URLs de Supabase Auth (Authentication → URL Configuration); con correo y
-  contraseña funciona sin ese paso.
+- **Mi lista, favoritas y progreso**: en tu cuenta (Supabase, tabla
+  `series_user_data`, con RLS: cada usuario solo ve lo suyo) y una copia en el
+  navegador para usar la app sin conexión. Si cambias algo en dos dispositivos,
+  gana el cambio más reciente de cada título o episodio. También puedes
+  **Exportar/Importar copia JSON** en Ajustes. La copia no incluye tokens.
 - **Tokens de TMDB y Plex**: solo en tu navegador, nunca en este repositorio.
 - **Caché de Plex**: copia local de los títulos de tu biblioteca para pintar
   distintivos sin llamar a tu servidor en cada pantalla.
@@ -133,11 +158,12 @@ caché local sin tocar tu lista.
 | `index.html` | Estructura de la app |
 | `styles.css` | Diseño oscuro con acento amarillo, safe-areas de iPhone |
 | `app.js` | Toda la lógica: TMDB, Plex, lista, progreso, ajustes |
+| `supabase-series.sql` | Tabla y permisos de la base de datos |
+| `cuenta.js` | Inicio de sesión, registro, Google y sincronización |
 | `manifest.webmanifest` | Manifiesto PWA instalable |
 | `sw.js` | Service worker con caché versionada |
 | `version.json` | Versión publicada, para detectar actualizaciones |
 | `icons/` | Logo de la app en SVG y PNG (PWA, Android e iPhone) |
-| `supabase-series.sql` | SQL de la tabla de sincronización (referencia) |
 
 ## Atribuciones
 

@@ -511,7 +511,7 @@ function renderAuth(view) {
   }
 
   view.innerHTML = '<div class="auth-screen">' +
-    '<div class="auth-brand"><img src="icons/icon.svg?v=4" alt="" width="84" height="84">' +
+    '<div class="auth-brand"><img src="icons/icon.svg?v=5" alt="" width="84" height="84">' +
       '<p class="auth-name">Visto y <em>No Visto</em></p>' +
       '<p class="muted">Tus series y películas: lo que has visto y lo que te queda.</p></div>' +
     '<section class="card auth-card">' + body + '</section>' +

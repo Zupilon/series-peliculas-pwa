@@ -1,12 +1,12 @@
 'use strict';
 
-/* Visto y No Visto v4
+/* Visto y No Visto v5
    PWA sin compilación: TMDB como catálogo y Plex como biblioteca propia.
-   Sin sesión todo vive en localStorage; con sesión, Mi lista y el progreso
-   se sincronizan con Supabase. Los tokens de TMDB/Plex nunca se sincronizan. */
+   Los tokens de TMDB y Plex viven solo en localStorage de este navegador;
+   la lista y el progreso se sincronizan con la cuenta (ver cuenta.js). */
 
-const APP_VERSION = 'v4';
-const APP_VERSION_NUMBER = 4;
+const APP_VERSION = 'v5';
+const APP_VERSION_NUMBER = 5;
 const TMDB_BASE = 'https://api.themoviedb.org/3';
 const TMDB_IMG = 'https://image.tmdb.org/t/p/';
 const PLEX_TV = 'https://plex.tv';
@@ -16,10 +16,7 @@ const LS = {
   library: 'sp_library',
   watched: 'sp_watched_episodes',
   plex: 'sp_plex',
-  dismissedUpdate: 'sp_dismissed_update',
-  supabaseSession: 'sp_supabase_session',
-  syncState: 'sp_sync_state',
-  syncTombstones: 'sp_sync_tombstones'
+  dismissedUpdate: 'sp_dismissed_update'
 };
 
 const STATUS_LABELS = {
@@ -157,8 +154,8 @@ function getLibrary() {
 }
 
 function saveLibrary(library) {
+  noteChanges(flattenData(getLibrary(), {}), flattenData(library, {}));
   writeJSON(LS.library, library);
-  scheduleSyncPush();
 }
 
 function libraryKey(type, id) {
@@ -183,16 +180,13 @@ function upsertLibraryEntry(type, item, changes) {
     favorite: Boolean(previous.favorite),
     addedAt: previous.addedAt || Date.now()
   }, changes || {}, { updatedAt: Date.now() });
-  clearLibraryTombstone(key);
   saveLibrary(library);
   return library[key];
 }
 
 function removeLibraryEntry(type, id) {
   const library = getLibrary();
-  const key = libraryKey(type, id);
-  delete library[key];
-  recordLibraryTombstone(key);
+  delete library[libraryKey(type, id)];
   saveLibrary(library);
 }
 
@@ -201,8 +195,8 @@ function getWatched() {
 }
 
 function saveWatched(watched) {
+  noteChanges(flattenData({}, getWatched()), flattenData({}, watched));
   writeJSON(LS.watched, watched);
-  scheduleSyncPush();
 }
 
 function episodeKey(season, episode) {
@@ -219,13 +213,8 @@ function setEpisodeWatched(showId, season, episode, watchedFlag) {
   const watched = getWatched();
   const key = libraryKey('tv', showId);
   if (!watched[key]) watched[key] = {};
-  if (watchedFlag) {
-    watched[key][episodeKey(season, episode)] = Date.now();
-    clearEpisodeTombstone(key, episodeKey(season, episode));
-  } else {
-    delete watched[key][episodeKey(season, episode)];
-    recordEpisodeTombstone(key, episodeKey(season, episode));
-  }
+  if (watchedFlag) watched[key][episodeKey(season, episode)] = Date.now();
+  else delete watched[key][episodeKey(season, episode)];
   saveWatched(watched);
 }
 
@@ -233,579 +222,6 @@ function watchedCountForShow(showId) {
   const watched = getWatched();
   return Object.keys(watched[libraryKey('tv', showId)] || {}).length;
 }
-
-/* ---------------- Cuenta y sincronización (Supabase) ----------------
-   Proyecto Supabase propio de la app (seriesapp), separado del de la app de la
-   compra, con su tabla series_user_data ya creada. La clave
-   publicable es pública por diseño: el acceso real lo controla RLS,
-   cada usuario solo puede leer y escribir su propia fila.
-   Se sincronizan SOLO Mi lista (sp_library) y el progreso de episodios
-   (sp_watched_episodes), más las marcas de borrado. Nunca viajan los
-   tokens de TMDB/Plex ni la caché de Plex. Sin sesión, todo sigue en
-   local igual que en la v1. */
-
-const SUPABASE_URL = 'https://vibnnllkctaawmhtnotf.supabase.co';
-const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_cXRD3Ku1sEnfqYfUDIScdQ_DK7GMKEr';
-const SYNC_TABLE = 'series_user_data';
-const STATUS_RANK = { want: 1, watching: 2, watched: 3 };
-
-let syncApplyingRemote = false;
-let syncPushTimer = null;
-let syncInFlight = false;
-let syncQueued = false;
-
-function getSyncSession() {
-  const session = readJSON(LS.supabaseSession, null);
-  return session && session.access_token && session.user && session.user.id ? session : null;
-}
-
-function saveSyncSession(session) {
-  if (session) writeJSON(LS.supabaseSession, session);
-  else localStorage.removeItem(LS.supabaseSession);
-}
-
-function getSyncState() {
-  return Object.assign({ lastSync: 0, dirty: false, lastError: '' }, readJSON(LS.syncState, {}));
-}
-
-function saveSyncState(patch) {
-  writeJSON(LS.syncState, Object.assign(getSyncState(), patch || {}));
-}
-
-function getTombstones() {
-  const raw = readJSON(LS.syncTombstones, {});
-  return {
-    library: raw && typeof raw.library === 'object' && raw.library ? raw.library : {},
-    episodes: raw && typeof raw.episodes === 'object' && raw.episodes ? raw.episodes : {}
-  };
-}
-
-function saveTombstones(tombstones) {
-  writeJSON(LS.syncTombstones, tombstones);
-}
-
-function recordLibraryTombstone(key) {
-  const tombstones = getTombstones();
-  tombstones.library[key] = Date.now();
-  saveTombstones(tombstones);
-}
-
-function clearLibraryTombstone(key) {
-  const tombstones = getTombstones();
-  if (tombstones.library[key]) {
-    delete tombstones.library[key];
-    saveTombstones(tombstones);
-  }
-}
-
-function recordEpisodeTombstone(showKey, epKey) {
-  const tombstones = getTombstones();
-  if (!tombstones.episodes[showKey]) tombstones.episodes[showKey] = {};
-  tombstones.episodes[showKey][epKey] = Date.now();
-  saveTombstones(tombstones);
-}
-
-function clearEpisodeTombstone(showKey, epKey) {
-  const tombstones = getTombstones();
-  if (tombstones.episodes[showKey] && tombstones.episodes[showKey][epKey]) {
-    delete tombstones.episodes[showKey][epKey];
-    saveTombstones(tombstones);
-  }
-}
-
-/* Datos que viajan a Supabase: solo lista, progreso y borrados. */
-function collectSyncData() {
-  return {
-    v: 1,
-    library: getLibrary(),
-    watchedEpisodes: getWatched(),
-    tombstones: getTombstones(),
-    updatedAt: Date.now()
-  };
-}
-
-function normalizeSyncData(data) {
-  const source = data && typeof data === 'object' ? data : {};
-  const tombstones = source.tombstones && typeof source.tombstones === 'object' ? source.tombstones : {};
-  return {
-    v: 1,
-    library: source.library && typeof source.library === 'object' ? source.library : {},
-    watchedEpisodes: source.watchedEpisodes && typeof source.watchedEpisodes === 'object' ? source.watchedEpisodes : {},
-    tombstones: {
-      library: tombstones.library && typeof tombstones.library === 'object' ? tombstones.library : {},
-      episodes: tombstones.episodes && typeof tombstones.episodes === 'object' ? tombstones.episodes : {}
-    },
-    updatedAt: Number(source.updatedAt) || 0
-  };
-}
-
-function mergeLibraryEntry(local, remote) {
-  if (!local) return Object.assign({}, remote);
-  if (!remote) return Object.assign({}, local);
-  const localTime = Number(local.updatedAt) || 0;
-  const remoteTime = Number(remote.updatedAt) || 0;
-  let winner;
-  if (localTime !== remoteTime) {
-    winner = localTime > remoteTime ? local : remote;
-  } else {
-    // Sin marca de tiempo útil: gana el estado más avanzado.
-    winner = (STATUS_RANK[local.status] || 0) >= (STATUS_RANK[remote.status] || 0) ? local : remote;
-  }
-  const other = winner === local ? remote : local;
-  return Object.assign({}, other, winner, {
-    title: winner.title || other.title || '',
-    poster: winner.poster || other.poster || '',
-    year: winner.year || other.year || '',
-    favorite: Boolean(local.favorite || remote.favorite),
-    addedAt: Math.min(Number(local.addedAt) || Infinity, Number(remote.addedAt) || Infinity) === Infinity
-      ? (winner.addedAt || Date.now())
-      : Math.min(Number(local.addedAt) || Infinity, Number(remote.addedAt) || Infinity),
-    updatedAt: Math.max(localTime, remoteTime)
-  });
-}
-
-/* Fusión en unión, sin perder datos de ningún dispositivo. Los borrados
-   solo ganan si son posteriores al último cambio del título/episodio. */
-function mergeSyncData(localRaw, remoteRaw) {
-  const local = normalizeSyncData(localRaw);
-  const remote = normalizeSyncData(remoteRaw);
-  const merged = normalizeSyncData({});
-
-  const libraryKeys = new Set(Object.keys(local.library).concat(Object.keys(remote.library)));
-  libraryKeys.forEach((key) => {
-    merged.library[key] = mergeLibraryEntry(local.library[key], remote.library[key]);
-  });
-
-  const showKeys = new Set(Object.keys(local.watchedEpisodes).concat(Object.keys(remote.watchedEpisodes)));
-  showKeys.forEach((showKey) => {
-    const episodes = {};
-    const localEpisodes = local.watchedEpisodes[showKey] || {};
-    const remoteEpisodes = remote.watchedEpisodes[showKey] || {};
-    new Set(Object.keys(localEpisodes).concat(Object.keys(remoteEpisodes))).forEach((epKey) => {
-      episodes[epKey] = Math.max(Number(localEpisodes[epKey]) || 0, Number(remoteEpisodes[epKey]) || 0);
-    });
-    if (Object.keys(episodes).length) merged.watchedEpisodes[showKey] = episodes;
-  });
-
-  // Marcas de borrado: se quedan las más recientes de cada lado.
-  [local.tombstones, remote.tombstones].forEach((tombstones) => {
-    Object.keys(tombstones.library).forEach((key) => {
-      merged.tombstones.library[key] = Math.max(
-        Number(merged.tombstones.library[key]) || 0, Number(tombstones.library[key]) || 0);
-    });
-    Object.keys(tombstones.episodes).forEach((showKey) => {
-      if (!merged.tombstones.episodes[showKey]) merged.tombstones.episodes[showKey] = {};
-      Object.keys(tombstones.episodes[showKey] || {}).forEach((epKey) => {
-        merged.tombstones.episodes[showKey][epKey] = Math.max(
-          Number(merged.tombstones.episodes[showKey][epKey]) || 0,
-          Number(tombstones.episodes[showKey][epKey]) || 0);
-      });
-    });
-  });
-
-  Object.keys(merged.tombstones.library).forEach((key) => {
-    const entry = merged.library[key];
-    if (entry && merged.tombstones.library[key] > (Number(entry.updatedAt) || 0)) {
-      delete merged.library[key];
-    } else if (entry) {
-      delete merged.tombstones.library[key];
-    }
-  });
-  Object.keys(merged.tombstones.episodes).forEach((showKey) => {
-    Object.keys(merged.tombstones.episodes[showKey]).forEach((epKey) => {
-      const watchedAt = merged.watchedEpisodes[showKey]
-        ? Number(merged.watchedEpisodes[showKey][epKey]) || 0 : 0;
-      if (watchedAt && merged.tombstones.episodes[showKey][epKey] > watchedAt) {
-        delete merged.watchedEpisodes[showKey][epKey];
-      } else if (watchedAt) {
-        delete merged.tombstones.episodes[showKey][epKey];
-      }
-    });
-    if (merged.watchedEpisodes[showKey] && !Object.keys(merged.watchedEpisodes[showKey]).length) {
-      delete merged.watchedEpisodes[showKey];
-    }
-  });
-
-  merged.updatedAt = Math.max(local.updatedAt, remote.updatedAt, Date.now());
-  return merged;
-}
-
-function applySyncData(data) {
-  const normalized = normalizeSyncData(data);
-  syncApplyingRemote = true;
-  try {
-    writeJSON(LS.library, normalized.library);
-    writeJSON(LS.watched, normalized.watchedEpisodes);
-    saveTombstones(normalized.tombstones);
-  } finally {
-    syncApplyingRemote = false;
-  }
-  state.homeCache = null;
-}
-
-function syncErrorMessage(err) {
-  const message = String((err && err.message) || err || '');
-  if (/series_user_data|schema cache|does not exist|PGRST205|42P01/i.test(message)) {
-    return 'Falta crear la tabla de sincronización en Supabase (series_user_data). Tus datos siguen guardados en este dispositivo.';
-  }
-  if (/invalid login credentials/i.test(message)) return 'Correo o contraseña incorrectos.';
-  if (/email not confirmed/i.test(message)) return 'Confirma primero tu correo: te hemos enviado un enlace de confirmación.';
-  if (/user already registered/i.test(message)) return 'Ese correo ya tiene cuenta. Inicia sesión en vez de crearla.';
-  if (/password should be at least/i.test(message)) return 'La contraseña es demasiado corta (mínimo 6 caracteres).';
-  if (/failed to fetch|network|load failed/i.test(message)) return 'Sin conexión con Supabase. Se reintentará solo cuando vuelva la conexión.';
-  return message || 'No se pudo sincronizar. Tus datos siguen en este dispositivo.';
-}
-
-async function supabaseFetch(path, options) {
-  const opts = options || {};
-  const session = getSyncSession();
-  const headers = Object.assign({
-    apikey: SUPABASE_PUBLISHABLE_KEY,
-    'Content-Type': 'application/json'
-  }, opts.headers || {});
-  if (!headers.Authorization) {
-    headers.Authorization = 'Bearer ' + ((opts.useSession !== false && session && session.access_token) || SUPABASE_PUBLISHABLE_KEY);
-  }
-  let response;
-  try {
-    response = await fetch(SUPABASE_URL + path, {
-      method: opts.method || 'GET',
-      headers: headers,
-      body: opts.body === undefined ? undefined : JSON.stringify(opts.body)
-    });
-  } catch (err) {
-    throw new Error('Sin conexión con Supabase. Se reintentará solo cuando vuelva la conexión.');
-  }
-  const text = await response.text();
-  let data = null;
-  try { data = text ? JSON.parse(text) : null; } catch (err) { data = null; }
-  if (!response.ok) {
-    const detail = (data && (data.msg || data.message || data.error_description || data.error)) || text || ('HTTP ' + response.status);
-    const error = new Error(detail);
-    error.status = response.status;
-    throw error;
-  }
-  return data;
-}
-
-function storeAuthResponse(data) {
-  if (!data || !data.access_token || !data.user) return null;
-  const session = {
-    access_token: data.access_token,
-    refresh_token: data.refresh_token || '',
-    expires_at: data.expires_at
-      ? Number(data.expires_at) * 1000
-      : Date.now() + (Number(data.expires_in) || 3600) * 1000,
-    user: { id: data.user.id, email: data.user.email || '' }
-  };
-  saveSyncSession(session);
-  return session;
-}
-
-async function ensureFreshSession() {
-  const session = getSyncSession();
-  if (!session) return null;
-  if (session.expires_at && session.expires_at - Date.now() > 60000) return session;
-  if (!session.refresh_token) {
-    saveSyncSession(null);
-    return null;
-  }
-  try {
-    const data = await supabaseFetch('/auth/v1/token?grant_type=refresh_token', {
-      method: 'POST',
-      useSession: false,
-      body: { refresh_token: session.refresh_token }
-    });
-    return storeAuthResponse(data) || session;
-  } catch (err) {
-    if (err.status === 400 || err.status === 401) {
-      saveSyncSession(null);
-      saveSyncState({ lastError: 'La sesión ha caducado. Inicia sesión otra vez para seguir sincronizando.' });
-      refreshAccountSettings();
-      return null;
-    }
-    throw err;
-  }
-}
-
-async function pullSyncData() {
-  const session = await ensureFreshSession();
-  if (!session) return null;
-  const rows = await supabaseFetch(
-    '/rest/v1/' + SYNC_TABLE + '?select=data,updated_at&user_id=eq.' + encodeURIComponent(session.user.id));
-  return Array.isArray(rows) && rows.length ? rows[0].data : null;
-}
-
-async function pushSyncData(data) {
-  const session = await ensureFreshSession();
-  if (!session) return false;
-  await supabaseFetch('/rest/v1/' + SYNC_TABLE + '?on_conflict=user_id', {
-    method: 'POST',
-    headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-    body: [{
-      user_id: session.user.id,
-      data: data || collectSyncData(),
-      updated_at: new Date().toISOString()
-    }]
-  });
-  return true;
-}
-
-/* Pull + fusión en unión + push del resultado. */
-async function syncNow(manual) {
-  if (!getSyncSession()) return false;
-  if (syncInFlight) {
-    syncQueued = true;
-    return false;
-  }
-  syncInFlight = true;
-  refreshAccountSettings();
-  try {
-    const remote = await pullSyncData();
-    if (!getSyncSession()) return false;
-    const merged = mergeSyncData(collectSyncData(), remote || {});
-    applySyncData(merged);
-    const stripTime = (data) => {
-      const copy = normalizeSyncData(data);
-      delete copy.updatedAt;
-      return JSON.stringify(copy);
-    };
-    if (!remote || getSyncState().dirty || stripTime(merged) !== stripTime(remote)) {
-      await pushSyncData(merged);
-    }
-    saveSyncState({ lastSync: Date.now(), dirty: false, lastError: '' });
-    if (manual) toast('Sincronización terminada.');
-    if (state.view === 'library' || state.view === 'home') render();
-    return true;
-  } catch (err) {
-    saveSyncState({ dirty: true, lastError: syncErrorMessage(err) });
-    if (manual) toast(syncErrorMessage(err));
-    return false;
-  } finally {
-    syncInFlight = false;
-    refreshAccountSettings();
-    if (syncQueued) {
-      syncQueued = false;
-      scheduleSyncPush(400);
-    }
-  }
-}
-
-function scheduleSyncPush(delay) {
-  if (syncApplyingRemote || !getSyncSession()) return;
-  saveSyncState({ dirty: true });
-  clearTimeout(syncPushTimer);
-  syncPushTimer = setTimeout(() => { syncNow(false); }, delay === undefined ? 1500 : delay);
-}
-
-async function signInWithPassword(email, password) {
-  const data = await supabaseFetch('/auth/v1/token?grant_type=password', {
-    method: 'POST',
-    useSession: false,
-    body: { email: email, password: password }
-  });
-  return storeAuthResponse(data);
-}
-
-async function signUpWithPassword(email, password) {
-  const data = await supabaseFetch('/auth/v1/signup', {
-    method: 'POST',
-    useSession: false,
-    body: { email: email, password: password }
-  });
-  return storeAuthResponse(data); // null si hay que confirmar el correo
-}
-
-function signInWithGoogle() {
-  const redirectTo = window.location.origin + window.location.pathname;
-  window.location.href = SUPABASE_URL + '/auth/v1/authorize?provider=google&redirect_to=' +
-    encodeURIComponent(redirectTo);
-}
-
-async function signOutSync() {
-  try {
-    await supabaseFetch('/auth/v1/logout', { method: 'POST', body: {} });
-  } catch (err) { /* cerrar en local aunque falle la red */ }
-  saveSyncSession(null);
-  saveSyncState({ dirty: false, lastError: '' });
-}
-
-/* Vuelta del OAuth de Google: la sesión viene en el fragmento (#...). */
-async function handleOAuthRedirect() {
-  if (!window.location.hash || window.location.hash.length < 2) return false;
-  const params = new URLSearchParams(window.location.hash.slice(1));
-  const error = params.get('error_description') || params.get('error');
-  if (error) {
-    history.replaceState(null, '', window.location.pathname + window.location.search);
-    saveSyncState({ lastError: 'No se pudo entrar con Google: ' + error });
-    return false;
-  }
-  const accessToken = params.get('access_token');
-  if (!accessToken) return false;
-  history.replaceState(null, '', window.location.pathname + window.location.search);
-  try {
-    const response = await fetch(SUPABASE_URL + '/auth/v1/user', {
-      headers: {
-        apikey: SUPABASE_PUBLISHABLE_KEY,
-        Authorization: 'Bearer ' + accessToken
-      }
-    });
-    if (!response.ok) throw new Error('HTTP ' + response.status);
-    const user = await response.json();
-    storeAuthResponse({
-      access_token: accessToken,
-      refresh_token: params.get('refresh_token') || '',
-      expires_in: Number(params.get('expires_in')) || 3600,
-      user: user
-    });
-    toast('Sesión iniciada. Sincronizando tu lista y tu progreso…');
-    return true;
-  } catch (err) {
-    saveSyncState({ lastError: 'No se pudo completar el inicio de sesión con Google. Prueba con correo y contraseña.' });
-    return false;
-  }
-}
-
-function accountSettingsHTML() {
-  const session = getSyncSession();
-  const syncState = getSyncState();
-  if (!session) {
-    return '<p class="muted">Inicia sesión para sincronizar Mi lista, favoritas y progreso entre tu iPhone y el ordenador. ' +
-      'Es una cuenta propia de Visto y No Visto, separada de la app de la compra. Sin sesión, todo sigue guardado solo en este dispositivo.</p>' +
-      '<form id="account-form">' +
-        '<label class="field"><span>Correo</span>' +
-        '<input id="account-email" type="email" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="tu@correo.es"></label>' +
-        '<label class="field"><span>Contraseña</span>' +
-        '<input id="account-password" type="password" autocomplete="current-password" placeholder="Tu contraseña"></label>' +
-        '<div class="actions">' +
-          '<button class="btn" type="submit" id="account-signin">Iniciar sesión</button>' +
-          '<button class="btn secondary" type="button" id="account-signup">Crear cuenta</button>' +
-          '<button class="btn secondary" type="button" id="account-google">Continuar con Google</button>' +
-        '</div>' +
-        '<div id="account-message">' +
-          (syncState.lastError ? errorHTML(syncState.lastError) : '') +
-        '</div>' +
-        '<p class="small muted">Con correo y contraseña funciona ya. Para «Continuar con Google» hay que añadir ' +
-        'la dirección de esta app a las Redirect URLs de Supabase Auth (Authentication → URL Configuration); ' +
-        'si aún no está añadida, Google devolverá un error y podrás entrar con correo.</p>' +
-        '<p class="small muted">Solo se sincronizan Mi lista y tu progreso. Los tokens de TMDB y Plex nunca salen de este dispositivo.</p>' +
-      '</form>';
-  }
-  const status = syncInFlight
-    ? 'Sincronizando…'
-    : syncState.dirty
-      ? 'Cambios pendientes de subir' + (syncState.lastError ? ': ' + syncState.lastError : '.')
-      : 'Todo sincronizado.';
-  return '<div class="ok-box">Sesión iniciada como <strong>' + esc(session.user.email || 'tu cuenta') + '</strong>' +
-    '<br><span class="small">' + esc(status) + '</span>' +
-    '<br><span class="small">Última sincronización: ' + esc(syncState.lastSync ? formatDateTime(syncState.lastSync) : 'nunca') + '</span></div>' +
-    '<div class="actions">' +
-      '<button class="btn" type="button" id="account-sync-now">Sincronizar ahora</button>' +
-      '<button class="btn danger" type="button" id="account-signout">Cerrar sesión</button>' +
-    '</div>' +
-    '<div id="account-message"></div>' +
-    '<p class="small muted">Cerrar sesión no borra tu lista ni tu progreso de este dispositivo; simplemente deja de sincronizar.</p>';
-}
-
-function refreshAccountSettings() {
-  const box = typeof document !== 'undefined' ? $('#account-settings') : null;
-  if (box) {
-    box.innerHTML = accountSettingsHTML();
-    bindAccountSettings();
-  }
-}
-
-function accountMessage(html) {
-  const box = $('#account-message');
-  if (box) box.innerHTML = html;
-}
-
-function bindAccountSettings() {
-  const form = $('#account-form');
-  if (form) {
-    form.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      const email = $('#account-email').value.trim();
-      const password = $('#account-password').value;
-      if (!email || !password) {
-        accountMessage(errorHTML('Escribe tu correo y tu contraseña.'));
-        return;
-      }
-      const button = $('#account-signin');
-      if (button) { button.disabled = true; button.textContent = 'Entrando…'; }
-      try {
-        const session = await signInWithPassword(email, password);
-        if (!session) throw new Error('No se pudo iniciar sesión.');
-        saveSyncState({ lastError: '' });
-        toast('Sesión iniciada. Sincronizando…');
-        refreshAccountSettings();
-        await syncNow(true);
-      } catch (err) {
-        accountMessage(errorHTML(syncErrorMessage(err)));
-        if (button) { button.disabled = false; button.textContent = 'Iniciar sesión'; }
-      }
-    });
-  }
-  const signUpButton = $('#account-signup');
-  if (signUpButton) {
-    signUpButton.addEventListener('click', async () => {
-      const email = $('#account-email').value.trim();
-      const password = $('#account-password').value;
-      if (!email || !password) {
-        accountMessage(errorHTML('Escribe un correo y una contraseña para crear la cuenta.'));
-        return;
-      }
-      signUpButton.disabled = true;
-      signUpButton.textContent = 'Creando…';
-      try {
-        const session = await signUpWithPassword(email, password);
-        if (session) {
-          saveSyncState({ lastError: '' });
-          toast('Cuenta creada. Sincronizando…');
-          refreshAccountSettings();
-          await syncNow(true);
-        } else {
-          accountMessage('<div class="ok-box">Cuenta creada. Revisa tu correo y pulsa el enlace de confirmación; después inicia sesión aquí.</div>');
-          signUpButton.disabled = false;
-          signUpButton.textContent = 'Crear cuenta';
-        }
-      } catch (err) {
-        accountMessage(errorHTML(syncErrorMessage(err)));
-        signUpButton.disabled = false;
-        signUpButton.textContent = 'Crear cuenta';
-      }
-    });
-  }
-  const googleButton = $('#account-google');
-  if (googleButton) googleButton.addEventListener('click', signInWithGoogle);
-
-  const syncButton = $('#account-sync-now');
-  if (syncButton) syncButton.addEventListener('click', () => syncNow(true));
-  const signOutButton = $('#account-signout');
-  if (signOutButton) {
-    signOutButton.addEventListener('click', async () => {
-      signOutButton.disabled = true;
-      await signOutSync();
-      toast('Sesión cerrada. Tus datos siguen en este dispositivo.');
-      refreshAccountSettings();
-    });
-  }
-}
-
-async function initSync() {
-  await handleOAuthRedirect();
-  if (getSyncSession()) syncNow(false);
-  setInterval(() => {
-    if (getSyncSession() && document.visibilityState === 'visible') syncNow(false);
-  }, 30000);
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && getSyncSession()) syncNow(false);
-  });
-  window.addEventListener('online', () => {
-    if (getSyncSession()) syncNow(false);
-  });
-}
-
 
 /* ---------------- TMDB ---------------- */
 
@@ -1253,6 +669,7 @@ async function importPlexWatched(cache, onProgress) {
   saveLibrary(library);
 
   const plex = getPlex();
+  const fromPlex = {};
   let done = 0;
   const queue = showsToFetch.slice();
   async function worker() {
@@ -1267,6 +684,8 @@ async function importPlexWatched(cache, onProgress) {
             const epKey = episodeKey(episode.season, episode.episode);
             if (!watched[key][epKey]) {
               watched[key][epKey] = episode.lastViewedAt ? episode.lastViewedAt * 1000 : Date.now();
+              if (!fromPlex[key]) fromPlex[key] = {};
+              fromPlex[key][epKey] = watched[key][epKey];
             }
           }
         });
@@ -1281,7 +700,12 @@ async function importPlexWatched(cache, onProgress) {
   }
   if (plex.server && showsToFetch.length) {
     await Promise.all([worker(), worker(), worker(), worker()]);
-    saveWatched(watched);
+    // Solo se suma: mientras tanto pudo llegar progreso nuevo de la cuenta.
+    const current = getWatched();
+    Object.keys(fromPlex).forEach((key) => {
+      current[key] = Object.assign({}, fromPlex[key], current[key]);
+    });
+    saveWatched(current);
   }
 }
 
@@ -2325,6 +1749,8 @@ function renderSettings(view) {
   view.innerHTML =
     '<h1>Ajustes</h1>' +
 
+    accountSettingsHTML() +
+
     '<section class="card"><h2>TMDB</h2>' +
       '<p class="muted">Catálogo de series y películas en español, con dónde verlas en España. ' +
       (hasToken ? 'Token guardado en este navegador.' : 'Todavía no hay token guardado.') + '</p>' +
@@ -2350,12 +1776,8 @@ function renderSettings(view) {
       plexSettingsHTML(plex) +
     '</div></section>' +
 
-    '<section class="card"><h2>Cuenta y sincronización</h2><div id="account-settings">' +
-      accountSettingsHTML() +
-    '</div></section>' +
-
     '<section class="card"><h2>Tus datos</h2>' +
-      '<p class="muted">Mi lista, favoritas y progreso de episodios viven en este dispositivo y, si inicias sesión arriba, también se sincronizan con tu cuenta de Supabase para verlos en el iPhone y en el ordenador. Sin sesión quedan solo aquí: haz una copia JSON de vez en cuando.</p>' +
+      '<p class="muted">Mi lista, favoritas y progreso de episodios se guardan <strong>en tu cuenta</strong> y aparecen en todos los dispositivos donde entres. Los tokens de TMDB y Plex no: esos se quedan solo en este navegador.</p>' +
       '<div class="actions">' +
         '<button class="btn secondary" type="button" id="export-data">Exportar copia JSON</button>' +
         '<label class="btn secondary" for="import-data-file" style="cursor:pointer">Importar copia JSON</label>' +
@@ -2379,8 +1801,8 @@ function renderSettings(view) {
       '<p>La conexión con Plex usa la API de tu propio Plex Media Server. Plex es una marca de Plex, Inc.; esta app no está afiliada a Plex.</p>' +
     '</section>';
 
-  bindTmdbSettings();
   bindAccountSettings();
+  bindTmdbSettings();
   bindPlexSettings();
   bindDataSettings();
   const updateButton = $('#check-update');
@@ -2750,23 +2172,8 @@ function bindDataSettings() {
         if (!payload || typeof payload !== 'object' || !payload.library || typeof payload.library !== 'object') {
           throw new Error('El archivo no parece una copia de Visto y No Visto.');
         }
-        // La importación sustituye los datos: marca como borrado lo que no
-        // venga en la copia para que la sincronización no lo resucite.
-        const importedWatched = payload.watchedEpisodes && typeof payload.watchedEpisodes === 'object' ? payload.watchedEpisodes : {};
-        Object.keys(getLibrary()).forEach((key) => {
-          if (!payload.library[key]) recordLibraryTombstone(key);
-        });
-        Object.keys(payload.library).forEach((key) => clearLibraryTombstone(key));
-        const previousWatched = getWatched();
-        Object.keys(previousWatched).forEach((showKey) => {
-          Object.keys(previousWatched[showKey] || {}).forEach((epKey) => {
-            if (!importedWatched[showKey] || !importedWatched[showKey][epKey]) {
-              recordEpisodeTombstone(showKey, epKey);
-            }
-          });
-        });
         saveLibrary(payload.library);
-        saveWatched(importedWatched);
+        saveWatched(payload.watchedEpisodes && typeof payload.watchedEpisodes === 'object' ? payload.watchedEpisodes : {});
         state.homeCache = null;
         const count = Object.keys(payload.library).length;
         if (message) {
@@ -2800,6 +2207,12 @@ function goTo(viewName) {
 function render() {
   updateNav();
   const view = $('#view');
+  const locked = needsAuth();
+  document.body.classList.toggle('auth-mode', locked);
+  if (locked) {
+    renderAuth(view);
+    return;
+  }
   if (state.view === 'home') renderHome(view);
   else if (state.view === 'search') renderSearch(view);
   else if (state.view === 'library') renderLibrary(view);
@@ -2976,6 +2389,5 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
   registerServiceWorker();
-  render();
-  initSync();
+  startAccount();
 });
