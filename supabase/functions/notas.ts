@@ -1,9 +1,27 @@
 // notas: nota de IMDb y Rotten Tomatoes para «Visto y No Visto», vía OMDb.
-// La clave vive solo como secreto de Edge Functions (OMDB_API_KEY).
+// Las claves viven solo como secretos de Edge Functions: OMDB_API_KEY y, si se
+// quiere Rotten Tomatoes también en series, MDBLIST_API_KEY (opcional).
 
 const ALLOWED = new Set(["https://zupilon.github.io"]);
 const cache = new Map<string, { expires: number; body: string }>();
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+// OMDb casi nunca trae Rotten Tomatoes en series; MDBList sí.
+async function tomatoesFromMdblist(imdb: string): Promise<string> {
+  const key = (Deno.env.get("MDBLIST_API_KEY") || "").trim();
+  if (!key) return "";
+  for (const type of ["show", "movie"]) {
+    try {
+      const response = await fetch(`https://api.mdblist.com/imdb/${type}/${imdb}?apikey=${encodeURIComponent(key)}`);
+      if (!response.ok) continue;
+      const data = await response.json();
+      const found = (data.ratings || []).find((item: { source: string }) => item.source === "tomatoes");
+      if (found && typeof found.value === "number" && found.value > 0) return Math.round(found.value) + "%";
+      if (data.ratings) return "";
+    } catch { /* se queda sin esa nota */ }
+  }
+  return "";
+}
 const hits = new Map<string, { start: number; count: number }>();
 
 function limited(req: Request): boolean {
@@ -65,11 +83,13 @@ Deno.serve(async (req: Request) => {
     const data = await response.json();
     const value = (text: unknown) => (typeof text === "string" && text !== "N/A" ? text : "");
     const tomatoes = (data.Ratings || []).find((item: { Source: string }) => item.Source === "Rotten Tomatoes");
+    let tomatoesValue = tomatoes ? value(tomatoes.Value) : "";
+    if (!tomatoesValue && !(season && episode)) tomatoesValue = await tomatoesFromMdblist(imdb);
     const body = JSON.stringify({
       id: value(data.imdbID),
       imdb: value(data.imdbRating),
       votos: value(data.imdbVotes),
-      tomatoes: tomatoes ? value(tomatoes.Value) : "",
+      tomatoes: tomatoesValue,
     });
     if (cache.size > 2000) cache.clear();
     cache.set(cacheKey, { expires: Date.now() + DAY_MS, body });

@@ -360,13 +360,13 @@ async function paintCatalog() {
   }
   if (!current()) return;
   box.innerHTML = catalogHTML(state.homeCache, state.searchType);
-  bindHero();
+  bindFeatured();
   verifyPlexMovies();
 }
 
 function catalogHTML(data, type) {
   const trending = data.trending.filter((item) => type === 'all' || itemType(item) === type);
-  let html = heroHTML(trending.find((item) => item.backdrop_path) || trending[0]) +
+  let html = featuredHTML(trending) +
     rowHTML('Tendencias de la semana', trending);
   if (type !== 'movie') {
     html += rowHTML('Series populares', data.tvPopular, 'tv') +
@@ -382,36 +382,50 @@ function catalogHTML(data, type) {
   return html + tmdbNoteHTML();
 }
 
-function heroHTML(hero) {
-  if (!hero) return '';
-  const type = itemType(hero);
-  const saved = Boolean(getLibraryEntry(type, hero.id));
-  return '<section class="hero">' +
-    (hero.backdrop_path ? '<img class="backdrop" src="' + esc(imgUrl(hero.backdrop_path, 'w1280')) + '" alt="">' : '') +
-    '<div class="hero-content">' +
-      '<span class="chip">' + typeLabel(type) + ' en tendencia</span>' +
-      (findPlexMatch(type, hero.id, itemTitle(hero), itemYear(hero)) ? ' <span class="chip plex-chip">EN TU PLEX</span>' : '') +
-      '<h2 class="hero-title">' + esc(itemTitle(hero)) + '</h2>' +
-      '<p>' + esc(hero.overview || '') + '</p>' +
-      '<div class="hero-actions">' +
-        '<button class="btn" type="button" data-hero-add="' + type + '" data-id="' + hero.id + '"' + (saved ? ' disabled' : '') + '>' +
-          (saved ? '✓ Guardada' : '+ Quiero verla') + '</button>' +
-        '<button class="btn translucent" type="button" data-open-detail data-type="' + type + '" data-id="' + hero.id + '">Ver ficha</button>' +
-      '</div>' +
-    '</div></section>';
+/* Destacados: lo más visto de la semana que aún no está en tu lista. */
+
+function featuredHTML(items) {
+  const fresh = items.filter((item) => item.backdrop_path && !getLibraryEntry(itemType(item), item.id)).slice(0, 10);
+  if (!fresh.length) return '';
+  return '<section class="row-section featured"><h2>Destacados de la semana</h2>' +
+    '<div class="hero-row">' + fresh.map(heroHTML).join('') + '</div></section>';
 }
 
-function bindHero() {
-  const button = $('[data-hero-add]');
-  if (!button) return;
-  button.addEventListener('click', () => {
-    const item = state.homeCache.trending.find((candidate) => candidate.id === Number(button.dataset.id));
-    if (!item) return;
-    if (!getLibraryEntry(button.dataset.heroAdd, item.id)) {
-      upsertLibraryEntry(button.dataset.heroAdd, item, { status: 'want' });
-      toast('Guardada en «Quiero verla»: ' + itemTitle(item));
-    }
-    button.textContent = '✓ Guardada';
-    button.disabled = true;
-  });
+function heroButtonHTML(saved) {
+  const label = saved ? 'Quitar de mi lista' : 'Añadir a mi lista';
+  return '<button class="hero-list' + (saved ? ' on' : '') + '" type="button" data-hero-list aria-label="' + label + '" title="' + label + '">' +
+    actionIconHTML(saved ? 'remove' : 'add') + '</button>';
+}
+
+function heroHTML(item) {
+  const type = itemType(item);
+  return '<article class="hero" data-type="' + type + '" data-id="' + item.id + '">' +
+    '<img class="backdrop" src="' + esc(imgUrl(item.backdrop_path, 'w1280')) + '" alt="" loading="lazy">' +
+    '<button class="hero-open" type="button" data-open-detail data-type="' + type + '" data-id="' + item.id + '">' +
+      '<span class="chip">' + typeLabel(type) + '</span>' +
+      (findPlexMatch(type, item.id, itemTitle(item), itemYear(item)) ? ' <span class="chip plex-chip">EN TU PLEX</span>' : '') +
+      '<strong class="hero-title">' + esc(itemTitle(item)) + '</strong>' +
+      '<span class="hero-text">' + esc(item.overview || '') + '</span>' +
+    '</button>' + heroButtonHTML(false) +
+  '</article>';
+}
+
+// Al añadirla, el botón pasa a ser el de quitar; la próxima vez ya no sale.
+function bindFeatured() {
+  $$('[data-hero-list]').forEach((button) => button.addEventListener('click', toggleFeatured));
+}
+
+function toggleFeatured(event) {
+  const card = event.currentTarget.closest('.hero');
+  const type = card.dataset.type;
+  const item = state.homeCache.trending.find((candidate) => candidate.id === Number(card.dataset.id) && itemType(candidate) === type);
+  if (!item) return;
+  const saved = Boolean(getLibraryEntry(type, item.id));
+  if (saved) removeLibraryEntry(type, item.id);
+  else upsertLibraryEntry(type, item, { status: 'want' });
+  toast(saved ? 'Quitada de tu lista: ' + itemTitle(item) : 'Guardada en «Quiero verla»: ' + itemTitle(item));
+  event.currentTarget.outerHTML = heroButtonHTML(!saved);
+  const button = $('[data-hero-list]', card);
+  button.addEventListener('click', toggleFeatured);
+  button.focus({ preventScroll: true });
 }

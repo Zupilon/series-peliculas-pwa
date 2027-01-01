@@ -1,14 +1,14 @@
 'use strict';
 
-/* Visto y No Visto v30
+/* Visto y No Visto v31
    PWA sin compilación: TMDB como catálogo y Plex como biblioteca propia.
    TMDB se consulta a través de la función central tmdb-proxy de Supabase,
    así nadie tiene que pegar su propio token. La lista y el progreso se
    sincronizan con la cuenta (cuenta.js), y el enlace con Plex también,
    cifrado (plex-cuenta.js). */
 
-const APP_VERSION = 'v30';
-const APP_VERSION_NUMBER = 30;
+const APP_VERSION = 'v31';
+const APP_VERSION_NUMBER = 31;
 
 // Sin zoom (pedido por Alvaro): bloquea el pellizco y el doble toque que
 // amplían en iOS, sin interferir con botones ni con el scroll.
@@ -1093,9 +1093,10 @@ function dropWrongPlexBadges() {
     const badge = $('.badge.plex', card);
     if (badge && !card.classList.contains('continue-card') && !has(card)) badge.remove();
   });
-  const hero = $('.hero [data-open-detail][data-type="movie"]');
-  const chip = $('.hero .plex-chip');
-  if (hero && chip && !findPlexMatch('movie', hero.dataset.id, '', '')) chip.remove();
+  $$('.hero[data-type="movie"]').forEach((hero) => {
+    const chip = $('.plex-chip', hero);
+    if (chip && !findPlexMatch('movie', hero.dataset.id, '', '')) chip.remove();
+  });
   const detail = state.detail;
   if (state.view === 'detail' && detail && detail.data && detail.type === 'movie' && $('#plex-movie-file') &&
       !findPlexMatch('movie', detail.id, itemTitle(detail.data), itemYear(detail.data))) renderDetail();
@@ -1318,38 +1319,32 @@ function mergeVideos(primary, fallback) {
   return videos;
 }
 
+// Tu Plex y las plataformas, en una sola tarjeta.
+function whereHTML(type, data) {
+  return '<section class="card where-card"><h2>Dónde verla</h2>' + plexPanelHTML(type, data) + providersHTML(data) + '</section>';
+}
+
 function providersHTML(data) {
-  const spain = data._providers && data._providers.results && data._providers.results.ES;
-  if (!spain) {
-    return '<section class="card"><h2>Dónde verla en España</h2>' +
-      '<p class="muted">TMDB no tiene datos de plataformas en España para este título ahora mismo.</p></section>';
-  }
-  const groups = [
+  const spain = (data._providers && data._providers.results && data._providers.results.ES) || {};
+  const html = [
     ['flatrate', 'En suscripción'],
     ['free', 'Gratis con anuncios'],
     ['ads', 'Con anuncios'],
     ['rent', 'Alquiler'],
     ['buy', 'Compra']
-  ];
-  let html = '<section class="card"><h2>Dónde verla en España</h2>';
-  let any = false;
-  groups.forEach((group) => {
+  ].map((group) => {
     const providers = spain[group[0]] || [];
-    if (!providers.length) return;
-    any = true;
-    html += '<h3>' + group[1] + '</h3><div class="providers">' + providers.map((provider) =>
+    if (!providers.length) return '';
+    return '<h3>' + group[1] + '</h3><div class="providers">' + providers.map((provider) =>
       // Solo el icono; el nombre queda para lectores de pantalla o si no hay icono.
       provider.logo_path
         ? '<img class="provider" src="' + esc(imgUrl(provider.logo_path, 'w92')) + '" alt="' + esc(provider.provider_name) + '" title="' + esc(provider.provider_name) + '" loading="lazy">'
         : '<span class="provider">' + esc(provider.provider_name) + '</span>'
     ).join('') + '</div>';
-  });
-  if (!any) html += '<p class="muted">Sin plataformas conocidas en España ahora mismo.</p>';
-  if (spain.link) {
-    html += '<p><a href="' + esc(spain.link) + '" target="_blank" rel="noopener">Ver opciones y enlaces en TMDB</a></p>';
-  }
-  html += '<p class="small muted">Disponibilidad en streaming facilitada por JustWatch a través de TMDB. Puede cambiar sin aviso.</p></section>';
-  return html;
+  }).join('');
+  // JustWatch pide que se la cite donde se usan sus datos.
+  return html ? html + '<p class="where-source">Plataformas en España: JustWatch</p>'
+    : '<p class="muted">Ahora mismo no está en ninguna plataforma de España.</p>';
 }
 
 // Carátulas de los actores: nombre del personaje y, debajo, el del actor.
@@ -1370,6 +1365,7 @@ const ACTION_ICONS = {
   watching: '<path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="3"/>',
   watched: '<path d="M4.500 12.500l5 5 10-11"/>',
   favorite: '<path d="M12 3.500l2.600 5.400 5.900.800-4.300 4.100 1.100 5.900-5.300-2.900-5.300 2.900 1.100-5.900-4.300-4.100 5.900-.800z"/>',
+  add: '<path d="M12 5v14M5 12h14"/>',
   remove: '<path d="M4 6.500h16M9 6.500V4h6v2.500M6.500 6.500l.800 13.500h9.400l.800-13.500M10 10.500v6M14 10.500v6"/>',
   trailer: '<rect x="2.500" y="5" width="19" height="14" rx="4"/><path d="M10 9l5.200 3-5.200 3z"/>'
 };
@@ -1402,26 +1398,22 @@ function plexPanelHTML(type, data) {
   if (!match) {
     const other = findPlexCandidate(type, data.id, itemTitle(data), itemYear(data));
     if (other && other.item.suspect && !plex.hidden[type + ':' + data.id]) {
-      return '<section class="card plex-panel"><h2>Plex la ha confundido con otra</h2>' +
+      return '<div class="plex-panel where-plex-note"><h3>Plex la ha confundido con otra</h3>' +
         '<p>Tu Plex tiene algo identificado como este título, pero ' + esc(other.item.suspect) + '.</p>' +
         (other.item.file ? '<p class="small muted">Archivo: ' + esc(other.item.file) + '</p>' : '') +
         '<p class="small muted">Para arreglarlo, abre ese título en Plex y elige «Corregir coincidencia».</p>' +
-        '<button class="btn secondary small-btn" type="button" data-plex-hide="0">Sí es este título</button></section>';
+        '<button class="btn secondary small-btn" type="button" data-plex-hide="0">Sí es este título</button></div>';
     }
-    return '<section class="card plex-panel"><h2>Plex</h2>' +
-      '<p class="muted">No está en tu biblioteca de Plex (según la última sincronización: ' +
-      esc(formatDateTime(plex.lastSync)) + ').</p>' +
+    return '<div class="plex-panel where-plex-note"><p class="muted">No está en tu Plex.</p>' +
       (plex.hidden[type + ':' + data.id]
         ? '<p class="small muted">Has indicado que no la tienes.</p><button class="btn secondary small-btn" type="button" data-plex-hide="0">Sí la tengo</button>' : '') +
-      '</section>';
+      '</div>';
   }
   const item = match.item;
   let details = '';
   if (type === 'tv') {
-    details = '<p>Tienes <strong>' + (item.leafCount || 0) + ' episodios</strong> en Plex' +
-      (item.childCount ? ' en ' + item.childCount + ' temporada' + (item.childCount === 1 ? '' : 's') : '') +
-      ' · <strong>' + (item.viewedLeafCount || 0) + ' vistos</strong> en Plex.</p>' +
-      '<p id="plex-next-episode" class="muted">Buscando el siguiente episodio sin ver…</p>';
+    details = '<p><strong>' + (item.viewedLeafCount || 0) + ' de ' + (item.leafCount || 0) + ' episodios vistos</strong></p>' +
+      '<p id="plex-next-episode" class="muted">Buscando el siguiente sin ver…</p>';
   } else {
     details = '<p>' + (item.viewCount > 0
       ? 'La has visto en Plex' + (item.lastViewedAt ? ' (última vez: ' + esc(formatDate(new Date(item.lastViewedAt * 1000).toISOString().slice(0, 10))) + ')' : '') + '.'
@@ -1432,14 +1424,15 @@ function plexPanelHTML(type, data) {
     ? 'https://app.plex.tv/desktop/#!/server/' + encodeURIComponent(plex.server.machineId) +
       '/details?key=' + encodeURIComponent('/library/metadata/' + item.ratingKey)
     : '';
-  return '<section class="card plex-panel"><h2><span class="chip plex-chip">EN TU PLEX</span></h2>' +
-    details +
-    (match.approximate
-      ? '<p class="small muted">Coincidencia aproximada por título y año: no se escribirá nada en Plex desde esta ficha.</p>'
-      : '') +
-    (openUrl ? '<div class="actions"><a class="btn secondary" href="' + esc(openUrl) + '" target="_blank" rel="noopener">Abrir en Plex</a></div>' : '') +
-    '<button class="link-button plex-hide" type="button" data-plex-hide="1">No está en mi Plex: quitar la etiqueta</button>' +
-    '</section>';
+  const tile = openUrl
+    ? '<a class="plex-tile" href="' + esc(openUrl) + '" target="_blank" rel="noopener" aria-label="Abrir en Plex" title="Abrir en Plex">PLEX</a>'
+    : '<span class="plex-tile">PLEX</span>';
+  return '<div class="plex-panel"><h3>En tu Plex</h3><div class="where-plex">' + tile + '<div>' + details +
+      (match.approximate
+        ? '<p class="small muted">Coincidencia aproximada por título y año: no se escribirá nada en Plex desde esta ficha.</p>'
+        : '') +
+      '<button class="link-button plex-hide" type="button" data-plex-hide="1">No está en mi Plex</button>' +
+    '</div></div></div>';
 }
 
 // Enseña qué archivo de Plex hay detrás, por si está mal identificado.
@@ -1489,7 +1482,7 @@ async function loadPlexDetailData() {
     const box = $('#plex-next-episode');
     if (box) {
       box.textContent = next
-        ? 'Siguiente sin ver en Plex: T' + next.season + ' E' + next.episode + (next.title ? ' · ' + next.title : '')
+        ? 'Siguiente: T' + next.season + ' E' + next.episode + (next.title ? ' · ' + next.title : '')
         : 'No quedan episodios sin ver en tu Plex.';
       box.classList.remove('muted');
     }
@@ -1624,8 +1617,7 @@ function renderDetail() {
   if (data.overview) {
     html += '<section class="card"><h2>Sinopsis</h2><p>' + esc(data.overview) + '</p></section>';
   }
-  html += plexPanelHTML(type, data);
-  html += providersHTML(data);
+  html += whereHTML(type, data);
 
   if (type === 'tv') {
     const seasons = (data.seasons || []).slice().sort((a, b) => a.season_number - b.season_number);
