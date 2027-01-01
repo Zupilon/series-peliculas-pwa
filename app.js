@@ -1,14 +1,14 @@
 'use strict';
 
-/* Visto y No Visto v23
+/* Visto y No Visto v24
    PWA sin compilación: TMDB como catálogo y Plex como biblioteca propia.
    TMDB se consulta a través de la función central tmdb-proxy de Supabase,
    así nadie tiene que pegar su propio token. La lista y el progreso se
    sincronizan con la cuenta (cuenta.js), y el enlace con Plex también,
    cifrado (plex-cuenta.js). */
 
-const APP_VERSION = 'v23';
-const APP_VERSION_NUMBER = 23;
+const APP_VERSION = 'v24';
+const APP_VERSION_NUMBER = 24;
 
 // Sin zoom (pedido por Alvaro): bloquea el pellizco y el doble toque que
 // amplían en iOS, sin interferir con botones ni con el scroll.
@@ -1767,7 +1767,7 @@ function renderSeasonEpisodes() {
 function renderSettings(view) {
   const plex = getPlex();
   view.innerHTML =
-    '<h1>Ajustes</h1>' +
+    '<h1 class="visually-hidden">Ajustes</h1>' +
 
     accountSettingsHTML() +
 

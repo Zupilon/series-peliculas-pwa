@@ -11,7 +11,6 @@
    unas entradas de reserva en el historial y se convierte en «menú anterior». */
 
 const SWIPE_TABS = ['series', 'movies', 'discover', 'settings'];
-const SWIPE_TITLES = { series: 'Series', movies: 'Películas', discover: 'Descubrir', settings: 'Ajustes' };
 const SWIPE_EDGE = 28;
 const SWIPE_MS = 230;
 const tabCopies = {};
@@ -69,7 +68,6 @@ function rememberTab() {
     if (!content) {
       content = document.createElement('div');
       content.className = 'view';
-      if (SWIPE_TITLES[target]) content.innerHTML = '<h1>' + SWIPE_TITLES[target] + '</h1>';
     }
     layer.appendChild(content);
     layer.style.transform = 'translate3d(' + direction * window.innerWidth + 'px,0,0)';

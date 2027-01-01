@@ -11,7 +11,7 @@ const collection = {
 /* ---------------- Series y Películas ---------------- */
 
 function renderSeries(view) {
-  view.innerHTML = '<h1>Series</h1>' +
+  view.innerHTML = '<h1 class="visually-hidden">Series</h1>' +
     nextEpisodesSectionHTML() +
     continueWatchingHTML('tv') +
     '<section class="row-section" id="collection" data-type="tv"></section>' + tmdbNoteHTML();
@@ -22,7 +22,7 @@ function renderSeries(view) {
 }
 
 function renderMovies(view) {
-  view.innerHTML = '<h1>Películas</h1>' +
+  view.innerHTML = '<h1 class="visually-hidden">Películas</h1>' +
     wantedMoviesSectionHTML() +
     continueWatchingHTML('movie') +
     '<section class="row-section" id="collection" data-type="movie"></section>' + tmdbNoteHTML();
@@ -190,15 +190,18 @@ function categoryOptionsHTML() {
 
 function renderDiscover(view) {
   const types = [['all', 'Todo'], ['tv', 'Series'], ['movie', 'Películas']];
-  view.innerHTML = '<h1>Descubrir</h1>' +
+  view.innerHTML = '<h1 class="visually-hidden">Descubrir</h1>' +
     '<label class="field search-field"><span class="visually-hidden">Buscar series y películas</span>' +
       '<input id="search-input" type="search" autocomplete="off" enterkeyhint="search" placeholder="Buscar series y películas" value="' + esc(state.searchQuery) + '"></label>' +
+    '<div class="discover-filters">' +
+    '<label class="filter-icon" title="Filtrar por categoría">' +
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5h17l-6.700 8v6l-3.600-2v-4z"/></svg>' +
+      '<select id="category-select" aria-label="Filtrar por categoría">' + categoryOptionsHTML() + '</select></label>' +
     '<div class="segmented" role="group" aria-label="Series o películas">' +
       types.map((type) => '<button type="button" data-search-type="' + type[0] + '" aria-pressed="' + (state.searchType === type[0]) + '" class="' +
         (state.searchType === type[0] ? 'active' : '') + '">' + type[1] + '</button>').join('') +
-    '</div>' +
-    '<label class="category-field"><span class="visually-hidden">Categoría</span>' +
-      '<select id="category-select" class="' + (state.category ? 'active' : '') + '">' + categoryOptionsHTML() + '</select></label>' +
+    '</div></div>' +
+    '<button type="button" class="category-chip" id="category-clear" hidden></button>' +
     '<div id="discover-body"></div>';
 
   const input = $('#search-input', view);
@@ -212,7 +215,11 @@ function renderDiscover(view) {
   input.addEventListener('keydown', (event) => { if (event.key === 'Enter') input.blur(); });
   select.addEventListener('change', () => {
     state.category = select.value;
-    select.classList.toggle('active', Boolean(state.category));
+    paintDiscover();
+  });
+  $('#category-clear', view).addEventListener('click', () => {
+    state.category = '';
+    select.value = '';
     paintDiscover();
   });
   $$('[data-search-type]', view).forEach((button) => {
@@ -225,7 +232,6 @@ function renderDiscover(view) {
       const category = CATEGORIES.find((item) => item.key === state.category);
       if (category && state.searchType !== 'all' && !category[state.searchType]) state.category = '';
       select.innerHTML = categoryOptionsHTML();
-      select.classList.toggle('active', Boolean(state.category));
       paintDiscover();
     });
   });
@@ -235,6 +241,12 @@ function renderDiscover(view) {
 function paintDiscover() {
   if (!$('#discover-body')) return;
   discover.run += 1;
+  const category = CATEGORIES.find((item) => item.key === state.category);
+  const chip = $('#category-clear');
+  chip.hidden = !category;
+  chip.innerHTML = category ? esc(category.name) + ' <span aria-hidden="true">✕</span>' : '';
+  chip.setAttribute('aria-label', category ? 'Quitar el filtro ' + category.name : '');
+  $('.filter-icon').classList.toggle('active', Boolean(category));
   if (state.searchQuery.trim() || state.category) runSearch();
   else paintCatalog();
 }
