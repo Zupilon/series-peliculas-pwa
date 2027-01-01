@@ -1,2 +1,154 @@
-# series-peliculas-pwa
-App de series y películas (PWA)
+# Series y Películas (SeriesApp) — PWA
+
+App de series y películas (PWA) en español: descubre qué ver con datos de
+[TMDB](https://www.themoviedb.org), sigue tu progreso por episodios, guarda tu
+lista y conecta tu propio servidor [Plex](https://www.plex.tv) para ver qué ya
+tienes en casa.
+
+Diseño oscuro azulado casi negro con acento amarillo tipo Plex, pensado primero
+para iPhone y usable también en escritorio. Sin paso de compilación: HTML, CSS
+y JavaScript vanilla que cualquier alojamiento estático sirve tal cual.
+
+**Versión actual: v1** (visible en la cabecera y en Ajustes).
+
+## Funciones
+
+- **Inicio**: buscador redondeado, chips Todo / Series / Películas / En mi
+  Plex, destacado grande con fondo, bloque «Seguir viendo» de Plex,
+  tendencias de la semana, series y películas populares, series en emisión,
+  películas en cartelera y próximos estrenos, mejor valoradas.
+- **Buscar** series, películas o todo, con póster, año, nota y distintivo de
+  tipo (y distintivo «PLEX» si ya lo tienes en tu biblioteca).
+- **Ficha de serie**: sinopsis, géneros, estado, cadena, fechas, próximo y
+  último episodio, reparto, tráiler de YouTube, recomendaciones, dónde verla
+  en España, temporadas y episodios marcables con progreso.
+- **Ficha de película**: sinopsis, duración, reparto, tráiler,
+  recomendaciones, dónde verla en España y marcar vista.
+- **Mi lista**: estados «Quiero verla», «Viendo» y «Vista», favoritas, filtros
+  por tipo y estado, y progreso de episodios. Exportar/importar copia en JSON.
+- **Plex**: conexión con código en plex.tv/link o manual con URL y token,
+  distintivo «EN TU PLEX», panel en la ficha con lo que tienes y el siguiente
+  episodio sin ver, importar vistos desde Plex y, si lo activas, marcar
+  también en Plex lo que marques en la app.
+- **Actualizaciones**: botón «Buscar actualización» en Ajustes; avisa solo si
+  la versión publicada es más nueva y actualizar no borra tus datos.
+
+## Estado del repositorio y publicación
+
+Este repositorio es **privado de momento, por decisión de Alvaro**. Mientras
+sea privado **no se puede publicar gratis con GitHub Pages** (el plan gratuito
+de GitHub solo ofrece Pages en repositorios públicos), así que Pages no está
+activado y la app todavía no tiene URL pública.
+
+Opciones futuras cuando se quiera publicar:
+
+1. **Hacer público el repositorio** y activar GitHub Pages (pasos abajo).
+   El código no contiene ningún secreto: los tokens los mete cada usuario en
+   su navegador, así que hacerlo público no expone claves.
+2. **Usar otro alojamiento gratuito compatible con repositorio privado**
+   (por ejemplo Cloudflare Pages, Netlify o Vercel conectados al repo privado),
+   manteniendo el repo privado.
+
+### Activar GitHub Pages (solo si el repo se hace público)
+
+1. En GitHub, abre el repositorio `Zupilon/series-peliculas-pwa`.
+2. Si sigue privado: **Settings → General → Danger Zone → Change visibility**
+   y hazlo público.
+3. Ve a **Settings → Pages**.
+4. En «Build and deployment», elige **Deploy from a branch**.
+5. Rama: **main**, carpeta: **/ (root)**. Guarda.
+6. En unos minutos la app quedará en
+   <https://zupilon.github.io/series-peliculas-pwa/>
+
+Cada vez que se suba una versión nueva hay que subir también el número de
+versión en `app.js` (`APP_VERSION`), `version.json` y la caché de `sw.js`
+(`series-peliculas-pwa-vN`), para que los móviles detecten la actualización.
+
+## Instalar en iPhone
+
+1. Abre la URL de la app en **Safari**.
+2. Toca **Compartir** → **Añadir a pantalla de inicio**.
+3. La app se abrirá a pantalla completa, como una app más.
+
+En Android/Chrome: menú ⋮ → «Instalar aplicación» o «Añadir a pantalla de
+inicio».
+
+## Conectar TMDB (necesario para el catálogo)
+
+Sin token, la app muestra la pantalla de configuración y tu lista local; no
+hay catálogo de mentira.
+
+1. Crea una cuenta gratuita en [themoviedb.org](https://www.themoviedb.org)
+   (mejor desde el ordenador: el registro de la API no está optimizado para
+   móvil).
+2. Entra en tu cuenta → **Ajustes** → **API** y solicita acceso como
+   desarrollador para uso personal.
+3. Copia el **API Read Access Token** (el texto largo) y pégalo en la app, en
+   la pantalla inicial o en **Ajustes → TMDB**. También vale la clave API v3
+   de 32 caracteres.
+
+El token se guarda **solo en tu navegador** (localStorage) y solo se envía a
+`api.themoviedb.org`. Nunca lo subas a GitHub ni lo compartas.
+
+## Conectar Plex (opcional)
+
+Necesitas tu propio **Plex Media Server** (por ejemplo en un NAS o un PC) con
+la sesión iniciada. Consultar tu biblioteca no necesita Plex Pass.
+
+- **Método recomendado**: en **Ajustes → Plex**, pulsa «Conectar con Plex»,
+  abre [plex.tv/link](https://plex.tv/link) con tu cuenta y escribe el código
+  que muestra la app. Si tienes varios servidores, elige el tuyo; la app
+  prueba primero la conexión local segura (plex.direct).
+- **Método manual avanzado**: URL de tu servidor (ejemplo:
+  `http://192.168.1.130:32400`) y tu `X-Plex-Token`. Ojo: si la app se sirve
+  por HTTPS y tu servidor responde por HTTP en una IP local, el navegador
+  puede bloquear la llamada (contenido mixto). En ese caso usa el método con
+  código o entra estando en casa o conectado por tu VPN. **No abras el puerto
+  32400 a internet.**
+
+Al conectar, elige qué bibliotecas de series y películas sincronizar. La app
+empareja tu biblioteca con TMDB por identificador; si una coincidencia es solo
+por título y año, la marca como aproximada y nunca escribe nada en Plex en ese
+caso.
+
+Interruptores en Ajustes:
+
+- **Importar vistos desde Plex** (activado): al sincronizar, suma a tu
+  progreso lo visto en Plex, sin borrar vistos que tengas solo en la app.
+- **Marcar también en Plex** (desactivado): lo que marques como visto en la
+  app se marca también en tu Plex.
+
+Los tokens de Plex se guardan **solo en tu navegador** y las llamadas van
+directas de tu navegador a tu servidor. «Desconectar Plex» borra tokens y
+caché local sin tocar tu lista.
+
+## Dónde viven tus datos
+
+- **Mi lista, favoritas y progreso**: solo en el dispositivo y navegador donde
+  uses la app (localStorage). No hay cuenta ni servidor propio. Abrir la app
+  en el móvil y en el PC no comparte la lista; usa **Exportar/Importar copia
+  JSON** en Ajustes para moverla. La copia no incluye tokens.
+- **Tokens de TMDB y Plex**: solo en tu navegador, nunca en este repositorio.
+- **Caché de Plex**: copia local de los títulos de tu biblioteca para pintar
+  distintivos sin llamar a tu servidor en cada pantalla.
+
+## Archivos
+
+| Archivo | Qué es |
+|---|---|
+| `index.html` | Estructura de la app |
+| `styles.css` | Diseño oscuro con acento amarillo, safe-areas de iPhone |
+| `app.js` | Toda la lógica: TMDB, Plex, lista, progreso, ajustes |
+| `manifest.webmanifest` | Manifiesto PWA instalable |
+| `sw.js` | Service worker con caché versionada |
+| `version.json` | Versión publicada, para detectar actualizaciones |
+| `icons/icon.svg` | Icono de la app (el apple-touch-icon va incrustado en `index.html`) |
+
+## Atribuciones
+
+- Datos e imágenes de series y películas: [TMDB](https://www.themoviedb.org).
+  This product uses the TMDB API but is not endorsed or certified by TMDB.
+- Disponibilidad en plataformas de streaming en España: **JustWatch**, a
+  través de TMDB.
+- La conexión con Plex usa la API de tu propio Plex Media Server. Plex es una
+  marca de Plex, Inc.; esta app no está afiliada a Plex.
