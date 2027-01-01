@@ -11,7 +11,7 @@ Diseño oscuro azulado casi negro con acento amarillo tipo Plex, pensado primero
 para iPhone y usable también en escritorio. Sin paso de compilación: HTML, CSS
 y JavaScript vanilla que cualquier alojamiento estático sirve tal cual.
 
-**Versión actual: v3** (visible en la cabecera y en Ajustes).
+**Versión actual: v4** (visible en la cabecera y en Ajustes).
 
 ## Funciones
 
@@ -76,6 +76,21 @@ versión en `app.js` (`APP_VERSION`), `version.json` y la caché de `sw.js`
 En Android/Chrome: menú ⋮ → «Instalar aplicación» o «Añadir a pantalla de
 inicio».
 
+## Cuentas (Supabase)
+
+La app pide iniciar sesión o registrarse con correo o con Google.
+Configuración del proyecto `seriesapp`, en **Authentication**:
+
+- **URL Configuration**: Site URL y Redirect URL
+  `https://zupilon.github.io/series-peliculas-pwa/`
+- **Providers → Google**: activado, con el ID de cliente y el secreto de Google
+  Cloud. En Google Cloud, la URI de redireccionamiento autorizada es
+  `https://vibnnllkctaawmhtnotf.supabase.co/auth/v1/callback`
+
+Si Google no está activado en Supabase, el botón lo avisa y se puede entrar
+con correo. La clave de `cuenta.js` es la pública; la `service_role` y el
+secreto de Google **nunca** van en este repositorio.
+
 ## Conectar TMDB (necesario para el catálogo)
 
 Sin token, la app muestra la pantalla de configuración y tu lista local; no
@@ -127,10 +142,11 @@ caché local sin tocar tu lista.
 
 ## Dónde viven tus datos
 
-- **Mi lista, favoritas y progreso**: solo en el dispositivo y navegador donde
-  uses la app (localStorage). No hay cuenta ni servidor propio. Abrir la app
-  en el móvil y en el PC no comparte la lista; usa **Exportar/Importar copia
-  JSON** en Ajustes para moverla. La copia no incluye tokens.
+- **Mi lista, favoritas y progreso**: en tu cuenta (Supabase, tabla
+  `series_user_data`, con RLS: cada usuario solo ve lo suyo) y una copia en el
+  navegador para usar la app sin conexión. Si cambias algo en dos dispositivos,
+  gana el cambio más reciente de cada título o episodio. También puedes
+  **Exportar/Importar copia JSON** en Ajustes. La copia no incluye tokens.
 - **Tokens de TMDB y Plex**: solo en tu navegador, nunca en este repositorio.
 - **Caché de Plex**: copia local de los títulos de tu biblioteca para pintar
   distintivos sin llamar a tu servidor en cada pantalla.
@@ -142,6 +158,7 @@ caché local sin tocar tu lista.
 | `index.html` | Estructura de la app |
 | `styles.css` | Diseño oscuro con acento amarillo, safe-areas de iPhone |
 | `app.js` | Toda la lógica: TMDB, Plex, lista, progreso, ajustes |
+| `cuenta.js` | Inicio de sesión, registro, Google y sincronización |
 | `manifest.webmanifest` | Manifiesto PWA instalable |
 | `sw.js` | Service worker con caché versionada |
 | `version.json` | Versión publicada, para detectar actualizaciones |

@@ -1,11 +1,12 @@
 'use strict';
 
-/* Visto y No Visto v3
+/* Visto y No Visto v4
    PWA sin compilación: TMDB como catálogo y Plex como biblioteca propia.
-   Tokens y datos personales viven solo en localStorage de este navegador. */
+   Los tokens de TMDB y Plex viven solo en localStorage de este navegador;
+   la lista y el progreso se sincronizan con la cuenta (ver cuenta.js). */
 
-const APP_VERSION = 'v3';
-const APP_VERSION_NUMBER = 3;
+const APP_VERSION = 'v4';
+const APP_VERSION_NUMBER = 4;
 const TMDB_BASE = 'https://api.themoviedb.org/3';
 const TMDB_IMG = 'https://image.tmdb.org/t/p/';
 const PLEX_TV = 'https://plex.tv';
@@ -153,6 +154,7 @@ function getLibrary() {
 }
 
 function saveLibrary(library) {
+  noteChanges(flattenData(getLibrary(), {}), flattenData(library, {}));
   writeJSON(LS.library, library);
 }
 
@@ -193,6 +195,7 @@ function getWatched() {
 }
 
 function saveWatched(watched) {
+  noteChanges(flattenData({}, getWatched()), flattenData({}, watched));
   writeJSON(LS.watched, watched);
 }
 
@@ -666,6 +669,7 @@ async function importPlexWatched(cache, onProgress) {
   saveLibrary(library);
 
   const plex = getPlex();
+  const fromPlex = {};
   let done = 0;
   const queue = showsToFetch.slice();
   async function worker() {
@@ -680,6 +684,8 @@ async function importPlexWatched(cache, onProgress) {
             const epKey = episodeKey(episode.season, episode.episode);
             if (!watched[key][epKey]) {
               watched[key][epKey] = episode.lastViewedAt ? episode.lastViewedAt * 1000 : Date.now();
+              if (!fromPlex[key]) fromPlex[key] = {};
+              fromPlex[key][epKey] = watched[key][epKey];
             }
           }
         });
@@ -694,7 +700,12 @@ async function importPlexWatched(cache, onProgress) {
   }
   if (plex.server && showsToFetch.length) {
     await Promise.all([worker(), worker(), worker(), worker()]);
-    saveWatched(watched);
+    // Solo se suma: mientras tanto pudo llegar progreso nuevo de la cuenta.
+    const current = getWatched();
+    Object.keys(fromPlex).forEach((key) => {
+      current[key] = Object.assign({}, fromPlex[key], current[key]);
+    });
+    saveWatched(current);
   }
 }
 
@@ -1738,6 +1749,8 @@ function renderSettings(view) {
   view.innerHTML =
     '<h1>Ajustes</h1>' +
 
+    accountSettingsHTML() +
+
     '<section class="card"><h2>TMDB</h2>' +
       '<p class="muted">Catálogo de series y películas en español, con dónde verlas en España. ' +
       (hasToken ? 'Token guardado en este navegador.' : 'Todavía no hay token guardado.') + '</p>' +
@@ -1764,7 +1777,7 @@ function renderSettings(view) {
     '</div></section>' +
 
     '<section class="card"><h2>Tus datos</h2>' +
-      '<p class="muted">Mi lista, favoritas y progreso de episodios viven <strong>solo en este dispositivo y navegador</strong> (localStorage). No hay cuenta ni servidor: si cambias de móvil o borras los datos del navegador, la lista no viaja sola. Haz una copia JSON de vez en cuando.</p>' +
+      '<p class="muted">Mi lista, favoritas y progreso de episodios se guardan <strong>en tu cuenta</strong> y aparecen en todos los dispositivos donde entres. Los tokens de TMDB y Plex no: esos se quedan solo en este navegador.</p>' +
       '<div class="actions">' +
         '<button class="btn secondary" type="button" id="export-data">Exportar copia JSON</button>' +
         '<label class="btn secondary" for="import-data-file" style="cursor:pointer">Importar copia JSON</label>' +
@@ -1788,6 +1801,7 @@ function renderSettings(view) {
       '<p>La conexión con Plex usa la API de tu propio Plex Media Server. Plex es una marca de Plex, Inc.; esta app no está afiliada a Plex.</p>' +
     '</section>';
 
+  bindAccountSettings();
   bindTmdbSettings();
   bindPlexSettings();
   bindDataSettings();
@@ -2193,6 +2207,12 @@ function goTo(viewName) {
 function render() {
   updateNav();
   const view = $('#view');
+  const locked = needsAuth();
+  document.body.classList.toggle('auth-mode', locked);
+  if (locked) {
+    renderAuth(view);
+    return;
+  }
   if (state.view === 'home') renderHome(view);
   else if (state.view === 'search') renderSearch(view);
   else if (state.view === 'library') renderLibrary(view);
@@ -2369,5 +2389,5 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
   registerServiceWorker();
-  render();
+  startAccount();
 });
