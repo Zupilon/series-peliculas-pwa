@@ -1,14 +1,14 @@
 'use strict';
 
-/* Visto y No Visto v24
+/* Visto y No Visto v25
    PWA sin compilación: TMDB como catálogo y Plex como biblioteca propia.
    TMDB se consulta a través de la función central tmdb-proxy de Supabase,
    así nadie tiene que pegar su propio token. La lista y el progreso se
    sincronizan con la cuenta (cuenta.js), y el enlace con Plex también,
    cifrado (plex-cuenta.js). */
 
-const APP_VERSION = 'v24';
-const APP_VERSION_NUMBER = 24;
+const APP_VERSION = 'v25';
+const APP_VERSION_NUMBER = 25;
 
 // Sin zoom (pedido por Alvaro): bloquea el pellizco y el doble toque que
 // amplían en iOS, sin interferir con botones ni con el scroll.
@@ -470,7 +470,7 @@ function parsePlexGuids(item) {
   return guids;
 }
 
-const PLEX_CACHE_VERSION = 3;
+const PLEX_CACHE_VERSION = 4;
 const PLEX_MIN_MOVIE_MS = 10 * 60 * 1000;
 
 // Fichas de Plex que no son el título de verdad: en la papelera, sin archivo,
@@ -768,7 +768,10 @@ async function syncPlex(onProgress) {
       thumb: item.grandparentThumb || item.thumb || '',
       viewOffset: item.viewOffset || 0,
       duration: item.duration || 0,
-      guids: parsePlexGuids(item)
+      // De un capítulo, Plex da los números del capítulo; hacen falta los de su serie.
+      guids: item.type === 'episode'
+        ? (cache.find((show) => show.ratingKey === String(item.grandparentRatingKey)) || {}).guids || {}
+        : parsePlexGuids(item)
     }));
   } catch (err) {
     continueWatching = [];
@@ -1162,6 +1165,9 @@ function continueWatchingHTML(type) {
       '<span class="poster-title">' + esc(item.title) + '</span>' +
       '<span class="poster-meta">' + esc(subtitle) + (percent ? ' · ' + percent + '%' : '') + '</span>' +
       (percent ? '<span class="progress" aria-hidden="true"><i style="width:' + percent + '%"></i></span>' : '');
+    if (tmdbId && item.type === 'tv' && item.season && item.episode) {
+      return '<button class="poster-card continue-card" type="button" data-open-episode data-id="' + esc(tmdbId) + '" data-season="' + esc(item.season) + '" data-episode="' + esc(item.episode) + '">' + inner + '</button>';
+    }
     if (tmdbId) {
       return '<button class="poster-card continue-card" type="button" data-open-detail data-type="' + item.type + '" data-id="' + esc(tmdbId) + '">' + inner + '</button>';
     }
@@ -1191,8 +1197,9 @@ async function hydrateContinueWatching() {
 
 async function openDetail(type, id, wantedSeason) {
   rememberTab();
-  if (state.view !== 'detail') state.lastTab = state.view;
+  if (SWIPE_TABS.includes(state.view)) state.lastTab = state.view;
   state.view = 'detail';
+  state.episode = null;
   updateNav();
   const view = $('#view');
   view.innerHTML = loadingHTML('Cargando ficha…');
@@ -1708,7 +1715,7 @@ function renderSeasonEpisodes() {
   }
   box.innerHTML = episodes.map((episode) => {
     const watched = isEpisodeWatched(detail.id, episode.season_number, episode.episode_number);
-    return '<article class="episode ' + (watched ? 'watched' : '') + '">' +
+    return '<article class="episode ' + (watched ? 'watched' : '') + '" data-open-episode data-id="' + detail.id + '" data-season="' + episode.season_number + '" data-episode="' + episode.episode_number + '">' +
       '<span class="still">' +
         (episode.still_path
           ? '<img src="' + esc(imgUrl(episode.still_path, 'w300')) + '" alt="" loading="lazy">'
@@ -1716,7 +1723,7 @@ function renderSeasonEpisodes() {
         plexEpisodeBadgeHTML(detail.id, itemTitle(detail.data), itemYear(detail.data), episode.season_number, episode.episode_number) +
       '</span>' +
       '<div class="episode-body">' +
-        '<h4>' + episode.episode_number + '. ' + esc(episode.name || 'Episodio ' + episode.episode_number) + '</h4>' +
+        '<h4><button type="button">' + episode.episode_number + '. ' + esc(episode.name || 'Episodio ' + episode.episode_number) + '</button></h4>' +
         '<span class="poster-meta">' + esc([
           episode.air_date ? formatDate(episode.air_date) : '',
           episode.runtime ? episode.runtime + ' min' : '',
@@ -2171,7 +2178,7 @@ function bindDataSettings() {
 
 function updateNav() {
   $$('.bottom-nav [data-nav]').forEach((button) => {
-    const active = button.dataset.nav === (state.view === 'detail' ? state.lastTab : state.view);
+    const active = button.dataset.nav === (SWIPE_TABS.includes(state.view) ? state.view : state.lastTab);
     button.classList.toggle('active', active);
     if (active) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
@@ -2182,6 +2189,7 @@ function goTo(viewName) {
   rememberTab();
   state.view = viewName;
   state.detail = null;
+  state.episode = null;
   render();
   window.scrollTo({ top: 0 });
 }
@@ -2200,6 +2208,7 @@ function render() {
   else if (state.view === 'discover') renderDiscover(view);
   else if (state.view === 'settings') renderSettings(view);
   else if (state.view === 'detail' && state.detail && state.detail.data) renderDetail();
+  else if (state.view === 'episode' && state.episode) openEpisode(state.episode.id, state.episode.season, state.episode.number);
   else renderSeries(view);
 }
 
@@ -2346,6 +2355,11 @@ document.addEventListener('click', (event) => {
     goTo(navGo.dataset.navGo === 'back' ? state.lastTab || 'series' : navGo.dataset.navGo);
     return;
   }
+  const episodeCard = event.target.closest('[data-open-episode]');
+  if (episodeCard && !event.target.closest('.check-button')) {
+    openEpisode(episodeCard.dataset.id, episodeCard.dataset.season, episodeCard.dataset.episode);
+    return;
+  }
   const detailButton = event.target.closest('[data-open-detail]');
   if (detailButton) {
     openDetail(detailButton.dataset.type, detailButton.dataset.id, detailButton.dataset.season);
@@ -2361,6 +2375,10 @@ document.addEventListener('click', (event) => {
       runSearch();
     } else if (action === 'retry-detail' && state.detail) {
       openDetail(state.detail.type, state.detail.id);
+    } else if (action === 'episode-back') {
+      leaveEpisode();
+    } else if (action === 'retry-episode' && state.episode) {
+      openEpisode(state.episode.id, state.episode.season, state.episode.number);
     } else if (action === 'retry-season' && state.detail) {
       loadSeason(state.detail.season || 1);
     }

@@ -113,7 +113,7 @@ function nextCardHTML(item) {
   const soon = airText(item.airDate);
   const meta = soon || (item.runtime ? item.runtime + ' min' : 'Disponible');
   return '<div class="next-card' + (soon ? ' soon' : '') + '">' +
-    '<button class="poster-card" type="button" data-open-detail data-type="tv" data-id="' + esc(item.id) + '" data-season="' + item.season + '">' +
+    '<button class="poster-card" type="button" data-open-episode data-id="' + esc(item.id) + '" data-season="' + item.season + '" data-episode="' + item.episode + '">' +
       '<span class="poster-wrap">' +
         (item.backdrop
           ? '<img src="' + esc(imgUrl(item.backdrop, 'w500')) + '" alt="" loading="lazy">'
@@ -197,7 +197,7 @@ async function markNextWatched(button) {
   await writeBackNextToPlex(item);
 }
 
-async function writeBackNextToPlex(item) {
+async function writeBackNextToPlex(item, watched = true) {
   const plex = getPlex();
   if (!plex.server || !plex.writeBack) return;
   const match = findPlexMatch('tv', item.id, item.title, '');
@@ -205,7 +205,7 @@ async function writeBackNextToPlex(item) {
   try {
     const episodes = await fetchPlexEpisodes(match.item.ratingKey);
     const episode = episodes.find((candidate) => candidate.season === item.season && candidate.episode === item.episode);
-    if (episode) await maybeWriteBackToPlex(match, episode.ratingKey, true);
+    if (episode) await maybeWriteBackToPlex(match, episode.ratingKey, watched);
   } catch (err) {
     toast('Se guardó en Visto y No Visto, pero no se pudo leer Plex.');
   }

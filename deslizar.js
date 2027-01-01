@@ -42,8 +42,23 @@ function rememberTab() {
   function targetFor(direction) {
     if (needsAuth()) return null;
     if (state.view === 'detail') return direction < 0 ? state.lastTab || 'series' : null;
+    if (state.view === 'episode') return episodeNeighbour(direction) ? 'episode:' + direction : null;
     const index = SWIPE_TABS.indexOf(state.view);
     return index < 0 ? null : SWIPE_TABS[index + direction] || null;
+  }
+
+  // Los destinos son menús, salvo en la ficha de un capítulo: el anterior o el siguiente.
+  function arrive(target) {
+    if (target.startsWith('episode:')) stepEpisode(Number(target.slice(8)));
+    else goTo(target);
+  }
+
+  function episodeCopy(direction) {
+    const copy = document.createElement('div');
+    copy.className = 'view';
+    const next = episodeNeighbour(direction);
+    if (next && next.number) copy.innerHTML = episodeHTML(state.episode.id, next.season, next.number);
+    return copy;
   }
 
   function calm() {
@@ -64,7 +79,7 @@ function rememberTab() {
     layer = document.createElement('div');
     layer.className = 'swipe-layer';
     layer.setAttribute('aria-hidden', 'true');
-    let content = tabCopies[target];
+    let content = target.startsWith('episode:') ? episodeCopy(direction) : tabCopies[target];
     if (!content) {
       content = document.createElement('div');
       content.className = 'view';
@@ -114,7 +129,7 @@ function rememberTab() {
       slide(layer, done.shift + done.direction * width, 0, SWIPE_MS)
     ]);
     view.style.transform = '';
-    goTo(done.target);
+    arrive(done.target);
     lastChange = Date.now();
     busy = false;
     const old = layer;
@@ -124,6 +139,7 @@ function rememberTab() {
 
   // El botón de abajo se enciende al soltar, sin esperar a la pantalla.
   function updateNavTo(name) {
+    if (!SWIPE_TABS.includes(name)) return;
     $$('.bottom-nav [data-nav]').forEach((button) => button.classList.toggle('active', button.dataset.nav === name));
   }
 
@@ -196,7 +212,7 @@ function rememberTab() {
     if (!gesture.direction || !gesture.target || !(speed > 0.35 && Math.abs(gesture.shift) > 20 || far && speed > -0.2)) { cancel(); return; }
     const done = gesture;
     gesture = null;
-    if (calm()) { lastChange = Date.now(); goTo(done.target); return; }
+    if (calm()) { lastChange = Date.now(); arrive(done.target); return; }
     finish(done);
   });
   document.addEventListener('touchcancel', cancel);
@@ -222,6 +238,10 @@ function rememberTab() {
     depth = depthOf(event.state);
     // Si el gesto propio ya ha cambiado de menú, no se cambia dos veces.
     if (busy || Date.now() - lastChange < 700 || depth === before) return;
+    if (state.view === 'episode') {
+      if (depth < before) { lastChange = Date.now(); leaveEpisode(); }
+      return;
+    }
     const target = targetFor(depth < before ? -1 : 1);
     if (!target) return;
     lastChange = Date.now();
