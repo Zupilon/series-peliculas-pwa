@@ -1,14 +1,14 @@
 'use strict';
 
-/* Visto y No Visto v19
+/* Visto y No Visto v20
    PWA sin compilación: TMDB como catálogo y Plex como biblioteca propia.
    TMDB se consulta a través de la función central tmdb-proxy de Supabase,
    así nadie tiene que pegar su propio token. La lista y el progreso se
    sincronizan con la cuenta (cuenta.js), y el enlace con Plex también,
    cifrado (plex-cuenta.js). */
 
-const APP_VERSION = 'v19';
-const APP_VERSION_NUMBER = 19;
+const APP_VERSION = 'v20';
+const APP_VERSION_NUMBER = 20;
 
 // Sin zoom (pedido por Alvaro): bloquea el pellizco y el doble toque que
 // amplían en iOS, sin interferir con botones ni con el scroll.
@@ -93,7 +93,31 @@ function readJSON(key, fallback) {
   }
 }
 
+// Para leer muchas veces seguidas lo mismo sin volver a interpretarlo. Lo que
+// devuelve es compartido: no se puede modificar.
+const sharedValues = {};
+function readShared(key, fallback) {
+  const saved = sharedValues[key];
+  if (saved && saved.fresh) return saved.value === null ? fallback : saved.value;
+  let raw = null;
+  try { raw = localStorage.getItem(key); } catch (err) { /* sin almacenamiento */ }
+  if (!saved || saved.raw !== raw) {
+    let value = null;
+    try { value = raw ? JSON.parse(raw) : null; } catch (err) { /* dato dañado */ }
+    sharedValues[key] = { raw: raw, value: value };
+  }
+  // Durante la misma tarea no hace falta ni volver a mirarlo.
+  sharedValues[key].fresh = true;
+  setTimeout(() => { if (sharedValues[key]) sharedValues[key].fresh = false; }, 0);
+  return sharedValues[key].value === null ? fallback : sharedValues[key].value;
+}
+
+function forgetShared(key) {
+  if (sharedValues[key]) sharedValues[key].fresh = false;
+}
+
 function writeJSON(key, value) {
+  forgetShared(key);
   try {
     localStorage.setItem(key, JSON.stringify(value));
   } catch (err) {
@@ -193,7 +217,7 @@ function libraryKey(type, id) {
 }
 
 function getLibraryEntry(type, id) {
-  return getLibrary()[libraryKey(type, id)] || null;
+  return readShared(LS.library, {})[libraryKey(type, id)] || null;
 }
 
 function upsertLibraryEntry(type, item, changes) {
@@ -234,7 +258,7 @@ function episodeKey(season, episode) {
 }
 
 function isEpisodeWatched(showId, season, episode) {
-  const watched = getWatched();
+  const watched = readShared(LS.watched, {});
   const show = watched[libraryKey('tv', showId)] || {};
   return Boolean(show[episodeKey(season, episode)]);
 }
@@ -249,7 +273,7 @@ function setEpisodeWatched(showId, season, episode, watchedFlag) {
 }
 
 function watchedCountForShow(showId) {
-  const watched = getWatched();
+  const watched = readShared(LS.watched, {});
   return Object.keys(watched[libraryKey('tv', showId)] || {}).length;
 }
 
@@ -460,22 +484,25 @@ function plexItemIsReal(item, type) {
   return !duration || duration >= PLEX_MIN_MOVIE_MS;
 }
 
+let plexIndexMemo = null;
 function plexCacheIndex() {
-  const plex = getPlex();
+  const plex = readShared(LS.plex, {});
+  if (plexIndexMemo && plexIndexMemo.cache === plex.cache) return plexIndexMemo.index;
   const byTmdb = {};
   const byTitleYear = {};
   (plex.cache || []).forEach((item) => {
     if (item.guids && item.guids.tmdb) byTmdb[item.type + ':' + item.guids.tmdb] = item;
     byTitleYear[item.type + ':' + normalizeTitle(item.title) + ':' + (item.year || '')] = item;
   });
-  return { byTmdb: byTmdb, byTitleYear: byTitleYear };
+  plexIndexMemo = { cache: plex.cache, index: { byTmdb: byTmdb, byTitleYear: byTitleYear } };
+  return plexIndexMemo.index;
 }
 
 function findPlexMatch(type, tmdbId, title, year) {
-  if (getPlex().hidden[type + ':' + tmdbId]) return null;
+  if ((readShared(LS.plex, {}).hidden || {})[type + ':' + tmdbId]) return null;
   const match = findPlexCandidate(type, tmdbId, title, year);
   if (!match || type !== 'movie') return match;
-  const checked = readJSON(LS.plexChecked, {})[match.item.ratingKey];
+  const checked = readShared(LS.plexChecked, {})[match.item.ratingKey];
   return checked && !checked.ok ? null : match;
 }
 
@@ -496,7 +523,7 @@ function findPlexCandidate(type, tmdbId, title, year) {
 }
 
 function plexBadgeHTML(type, tmdbId, title, year) {
-  const plex = getPlex();
+  const plex = readShared(LS.plex, {});
   if (!plex.server || !(plex.cache || []).length) return '';
   return findPlexMatch(type, tmdbId, title, year)
     ? '<span class="badge plex" title="Está en tu biblioteca de Plex">PLEX</span>'
@@ -899,10 +926,10 @@ function rememberPlexEpisodes(showRatingKey, episodes) {
 
 // true / false si se sabe; null si aún no se ha podido mirar.
 function plexHasEpisode(tmdbId, title, year, season, episode) {
-  if (!getPlex().server) return null;
+  if (!readShared(LS.plex, {}).server) return null;
   const match = findPlexMatch('tv', tmdbId, title, year);
   if (!match) return false;
-  const known = readJSON(LS.plexEpisodes, {})[match.item.ratingKey];
+  const known = readShared(LS.plexEpisodes, {})[match.item.ratingKey];
   return known ? known.keys.includes(episodeKey(season, episode)) : null;
 }
 
@@ -1044,6 +1071,8 @@ function disconnectPlex() {
   savePlex(fresh);
   localStorage.removeItem(LS.plexEpisodes);
   localStorage.removeItem(LS.plexChecked);
+  forgetShared(LS.plexEpisodes);
+  forgetShared(LS.plexChecked);
   state.plexPendingServers = null;
   if (state.plexPinTimer) {
     clearInterval(state.plexPinTimer);
@@ -1384,6 +1413,7 @@ function renderLibrary(view) {
 /* ---------------- Ficha de serie / película ---------------- */
 
 async function openDetail(type, id, wantedSeason) {
+  rememberTab();
   if (state.view !== 'detail') state.lastTab = state.view;
   state.view = 'detail';
   updateNav();
@@ -2361,6 +2391,7 @@ function updateNav() {
 }
 
 function goTo(viewName) {
+  rememberTab();
   state.view = viewName;
   state.detail = null;
   render();

@@ -582,3 +582,22 @@ html, body { overflow-x: clip; overscroll-behavior-x: none; }
 .episode .still { position: relative; }
 .episode .still .badge { top: 4px; right: 4px; padding: 2px 6px; font-size: 0.62rem; }
 .plex-hide { margin: 6px 0 0; padding: 0; color: var(--muted); text-decoration: underline; text-align: left; }
+
+/* Los botones centran su contenido en vertical: con títulos de una y dos
+   líneas, las carátulas quedaban a distinta altura. */
+.poster-row, .grid { align-items: flex-start; }
+.poster-row > .poster-card, .grid > .poster-card { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; }
+.poster-row > .poster-card > .poster-wrap, .grid > .poster-card > .poster-wrap { flex: 0 0 auto; }
+.poster-card > .progress { display: block; margin-top: 6px; }
+.poster-card > .progress > i { display: block; }
+
+/* ---------- Pantalla que entra al deslizar ---------- */
+.swipe-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  overflow: hidden;
+  pointer-events: none;
+  background: radial-gradient(1200px 600px at 80% -10%, #1a2440 0%, var(--bg) 55%);
+  will-change: transform;
+}
