@@ -10,7 +10,7 @@
    Además, el gesto «atrás» del propio sistema no saca de la app: se guardan
    unas entradas de reserva en el historial y se convierte en «menú anterior». */
 
-const SWIPE_TABS = ['home', 'library', 'settings', 'search'];
+const SWIPE_TABS = ['home', 'library', 'search', 'settings'];
 const SWIPE_TITLES = { home: '', library: 'Mi lista', settings: 'Ajustes', search: 'Buscar' };
 const SWIPE_EDGE = 28;
 const SWIPE_MS = 230;
