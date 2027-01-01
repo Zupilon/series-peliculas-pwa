@@ -1,14 +1,34 @@
 'use strict';
 
-/* Visto y No Visto v8
+/* Visto y No Visto v9
    PWA sin compilación: TMDB como catálogo y Plex como biblioteca propia.
    TMDB se consulta a través de la función central tmdb-proxy de Supabase,
    así nadie tiene que pegar su propio token. El token de Plex vive solo en
    localStorage de este navegador; la lista y el progreso se sincronizan
    con la cuenta (ver cuenta.js). */
 
-const APP_VERSION = 'v8';
-const APP_VERSION_NUMBER = 8;
+const APP_VERSION = 'v9';
+const APP_VERSION_NUMBER = 9;
+
+// Sin zoom (pedido por Alvaro): bloquea el pellizco y el doble toque que
+// amplían en iOS, sin interferir con botones ni con el scroll.
+(function bloquearZoom() {
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (tipo) {
+    document.addEventListener(tipo, function (e) { e.preventDefault(); }, { passive: false });
+  });
+  // Pellizco con dos dedos donde no hay eventos de gesto (Android/Chrome).
+  document.addEventListener('touchmove', function (e) {
+    if (e.touches && e.touches.length > 1) e.preventDefault();
+  }, { passive: false });
+  // Doble toque que amplía: solo se frena si el segundo toque cae muy
+  // seguido del primero; los toques normales en botones no se tocan.
+  var ultimoToque = 0;
+  document.addEventListener('touchend', function (e) {
+    var ahora = Date.now();
+    if (ahora - ultimoToque <= 300) e.preventDefault();
+    ultimoToque = ahora;
+  }, { passive: false });
+})();
 // Función central que habla con TMDB. La clave de abajo es la publicable de
 // Supabase (pública, pensada para ir en la app); el token de TMDB es un
 // secreto del servidor y nunca llega al navegador.

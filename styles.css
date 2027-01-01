@@ -20,6 +20,12 @@
 
 html, body { margin: 0; padding: 0; }
 
+/* Sin zoom: ni pellizco ni doble toque (pedido por Alvaro). El scroll
+   vertical y las filas horizontales siguen funcionando. */
+html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { touch-action: pan-x pan-y; }
+button, a, input, select, textarea, label { touch-action: manipulation; }
+
 body {
   background: radial-gradient(1200px 600px at 80% -10%, #1a2440 0%, var(--bg) 55%);
   color: var(--text);
@@ -132,6 +138,7 @@ h1, h2, h3 { line-height: 1.15; }
 .field { display: block; margin: 12px 0; }
 .field > span { display: block; margin-bottom: 6px; color: var(--muted); font-size: 0.9rem; }
 .field input, .field select, .field textarea {
+  font-size: 16px; /* 16px evita que iOS amplíe al tocar el campo */
   width: 100%;
   background: var(--bg-2);
   border: 1px solid var(--border);
@@ -556,6 +563,7 @@ h1, h2, h3 { line-height: 1.15; }
 .auth-card .field { margin-bottom: 0; }
 .password-box { position: relative; }
 .password-box input {
+  font-size: 16px; /* 16px evita que iOS amplíe al tocar el campo */
   width: 100%;
   background: var(--bg-2);
   border: 1px solid var(--border);
