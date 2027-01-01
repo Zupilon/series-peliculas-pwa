@@ -1,14 +1,14 @@
 'use strict';
 
-/* Visto y No Visto v17
+/* Visto y No Visto v18
    PWA sin compilación: TMDB como catálogo y Plex como biblioteca propia.
    TMDB se consulta a través de la función central tmdb-proxy de Supabase,
    así nadie tiene que pegar su propio token. La lista y el progreso se
    sincronizan con la cuenta (cuenta.js), y el enlace con Plex también,
    cifrado (plex-cuenta.js). */
 
-const APP_VERSION = 'v17';
-const APP_VERSION_NUMBER = 17;
+const APP_VERSION = 'v18';
+const APP_VERSION_NUMBER = 18;
 
 // Sin zoom (pedido por Alvaro): bloquea el pellizco y el doble toque que
 // amplían en iOS, sin interferir con botones ni con el scroll.
@@ -42,6 +42,7 @@ const LS = {
   watched: 'sp_watched_episodes',
   plex: 'sp_plex',
   plexEpisodes: 'sp_plex_episodes',
+  plexChecked: 'sp_plex_checked',
   dismissedUpdate: 'sp_dismissed_update'
 };
 
@@ -297,7 +298,8 @@ function defaultPlexState() {
     lastSync: 0,
     lastAutoSyncAttempt: 0,
     importWatched: true,
-    writeBack: false
+    writeBack: false,
+    hidden: {} // títulos que el usuario ha dicho que no tiene
   };
 }
 
@@ -467,8 +469,19 @@ function plexCacheIndex() {
 }
 
 function findPlexMatch(type, tmdbId, title, year) {
+  if (getPlex().hidden[type + ':' + tmdbId]) return null;
+  const match = findPlexCandidate(type, tmdbId, title, year);
+  if (!match || type !== 'movie') return match;
+  const checked = readJSON(LS.plexChecked, {})[match.item.ratingKey];
+  return checked && !checked.ok ? null : match;
+}
+
+function findPlexCandidate(type, tmdbId, title, year) {
   const index = plexCacheIndex();
   const exact = index.byTmdb[type + ':' + tmdbId];
+  // Mismo identificador pero años muy distintos: Plex la tiene mal identificada.
+  const gap = exact && type === 'movie' && exact.year && year ? Math.abs(Number(exact.year) - Number(year)) : 0;
+  if (exact && gap > 1) return null;
   if (exact) return { item: exact, approximate: false };
   const normalized = normalizeTitle(title);
   const years = [String(year || ''), String(Number(year) - 1 || ''), String(Number(year) + 1 || ''), ''];
@@ -890,6 +903,85 @@ function plexHasEpisode(tmdbId, title, year, season, episode) {
   return known ? known.keys.includes(episodeKey(season, episode)) : null;
 }
 
+/* Antes de fiarse de la etiqueta de una película se pregunta al servidor si
+   el archivo existe de verdad (checkFiles). Se recuerda un día; si dijo que
+   no, se vuelve a mirar a la hora. */
+function plexFileExists(item) {
+  if (!item || !plexItemIsReal(item, 'movie')) return false;
+  const parts = [];
+  (item.Media || []).forEach((media) => { parts.push.apply(parts, media.Part || []); });
+  const no = (value) => value === false || value === 0 || value === '0';
+  return parts.some((part) => !no(part.exists) && !no(part.accessible));
+}
+
+let plexCheckRunning = false;
+
+async function verifyPlexMovies() {
+  const plex = getPlex();
+  if (!plex.server || plexCheckRunning) return;
+  const checked = readJSON(LS.plexChecked, {});
+  const index = plexCacheIndex();
+  const keys = new Set();
+  $$('[data-open-detail][data-type="movie"]').forEach((card) => {
+    const item = index.byTmdb['movie:' + card.dataset.id];
+    if (item) keys.add(item.ratingKey);
+  });
+  if (state.detail && state.detail.data && state.detail.type === 'movie') {
+    const match = findPlexCandidate('movie', state.detail.id, itemTitle(state.detail.data), itemYear(state.detail.data));
+    if (match) keys.add(match.item.ratingKey);
+  }
+  const pending = Array.from(keys).filter((key) => {
+    const saved = checked[key];
+    return !saved || Date.now() - saved.at > (saved.ok ? 24 : 1) * 60 * 60 * 1000;
+  }).slice(0, 60);
+  if (!pending.length) return;
+  plexCheckRunning = true;
+  try {
+    let items = [];
+    try {
+      const payload = await plexFetch(plex.server.uri, '/library/metadata/' + pending.map(encodeURIComponent).join(',') + '?checkFiles=1',
+        plex.server.accessToken, { timeoutMs: 25000 });
+      if (!payload.MediaContainer) return;
+      items = plexMetadataArray(payload);
+    } catch (err) {
+      if (err.code !== 'PLEX_HTTP_404') return; // 404: no existe ninguna
+    }
+    const now = readJSON(LS.plexChecked, {});
+    pending.forEach((key) => {
+      now[key] = { at: Date.now(), ok: plexFileExists(items.find((item) => String(item.ratingKey) === key)) };
+    });
+    writeJSON(LS.plexChecked, now);
+  } finally {
+    plexCheckRunning = false;
+  }
+  dropWrongPlexBadges();
+}
+
+function dropWrongPlexBadges() {
+  const has = (card) => {
+    const title = $('.poster-title', card);
+    return findPlexMatch('movie', card.dataset.id, title ? title.textContent : '', '');
+  };
+  $$('.poster-card[data-type="movie"]').forEach((card) => {
+    const badge = $('.badge.plex', card);
+    if (badge && !card.classList.contains('continue-card') && !has(card)) badge.remove();
+  });
+  const hero = $('.hero [data-open-detail][data-type="movie"]');
+  const chip = $('.hero .plex-chip');
+  if (hero && chip && !findPlexMatch('movie', hero.dataset.id, '', '')) chip.remove();
+  const detail = state.detail;
+  if (state.view === 'detail' && detail && detail.data && detail.type === 'movie' && $('#plex-movie-file') &&
+      !findPlexMatch('movie', detail.id, itemTitle(detail.data), itemYear(detail.data))) renderDetail();
+}
+
+function setPlexHidden(type, id, hidden) {
+  const plex = getPlex();
+  plex.hidden = Object.assign({}, plex.hidden);
+  if (hidden) plex.hidden[type + ':' + id] = true;
+  else delete plex.hidden[type + ':' + id];
+  savePlex(plex);
+}
+
 function plexEpisodeBadgeHTML(tmdbId, title, year, season, episode) {
   return plexHasEpisode(tmdbId, title, year, season, episode)
     ? '<span class="badge plex" title="Este capítulo está en tu Plex">PLEX</span>' : '';
@@ -948,6 +1040,7 @@ function disconnectPlex() {
   fresh.writeBack = plex.writeBack;
   savePlex(fresh);
   localStorage.removeItem(LS.plexEpisodes);
+  localStorage.removeItem(LS.plexChecked);
   state.plexPendingServers = null;
   if (state.plexPinTimer) {
     clearInterval(state.plexPinTimer);
@@ -1007,6 +1100,7 @@ function bindHomeTop() {
         $('#view').innerHTML = homeHTML(state.homeCache);
         bindHomeTop();
         hydrateNextEpisodes();
+        verifyPlexMovies();
         hydrateContinueWatching();
       }
     });
@@ -1075,6 +1169,7 @@ async function renderHome(view) {
     view.innerHTML = homeHTML(state.homeCache);
     bindHomeTop();
     hydrateNextEpisodes();
+    verifyPlexMovies();
     hydrateContinueWatching();
     return;
   }
@@ -1105,6 +1200,7 @@ async function renderHome(view) {
       view.innerHTML = homeHTML(state.homeCache);
       bindHomeTop();
       hydrateNextEpisodes();
+      verifyPlexMovies();
       hydrateContinueWatching();
     }
   } catch (err) {
@@ -1215,6 +1311,7 @@ async function runSearch() {
       return;
     }
     box.innerHTML = '<div class="grid">' + results.map((item) => posterCardHTML(item)).join('') + '</div>';
+    verifyPlexMovies();
   } catch (err) {
     if (box.isConnected) box.innerHTML = errorHTML(err.message, 'retry-search');
   }
@@ -1261,6 +1358,7 @@ function renderLibrary(view) {
     }).join('') + '</div>';
   }
   view.innerHTML = html;
+  verifyPlexMovies();
 
   $$('[data-library-type]').forEach((button) => {
     button.addEventListener('click', () => {
@@ -1411,7 +1509,10 @@ function plexPanelHTML(type, data) {
   if (!match) {
     return '<section class="card plex-panel"><h2>Plex</h2>' +
       '<p class="muted">No está en tu biblioteca de Plex (según la última sincronización: ' +
-      esc(formatDateTime(plex.lastSync)) + ').</p></section>';
+      esc(formatDateTime(plex.lastSync)) + ').</p>' +
+      (plex.hidden[type + ':' + data.id]
+        ? '<p class="small muted">Has indicado que no la tienes.</p><button class="btn secondary small-btn" type="button" data-plex-hide="0">Sí la tengo</button>' : '') +
+      '</section>';
   }
   const item = match.item;
   let details = '';
@@ -1436,6 +1537,7 @@ function plexPanelHTML(type, data) {
       ? '<p class="small muted">Coincidencia aproximada por título y año: no se escribirá nada en Plex desde esta ficha.</p>'
       : '') +
     (openUrl ? '<div class="actions"><a class="btn secondary" href="' + esc(openUrl) + '" target="_blank" rel="noopener">Abrir en Plex</a></div>' : '') +
+    '<button class="link-button plex-hide" type="button" data-plex-hide="1">No está en mi Plex: quitar la etiqueta</button>' +
     '</section>';
 }
 
@@ -1455,16 +1557,21 @@ async function loadPlexMovieFile() {
     const file = String((((media.Part || [])[0]) || {}).file || '').split(/[\\/]/).pop();
     const minutes = Math.round((Number(media.duration || item.duration) || 0) / 60000);
     box.textContent = [
+      'En «' + (plex.server.name || 'Plex') + '» figura como «' + (item.title || '') + '»' + (item.year ? ' (' + item.year + ')' : ''),
       file ? 'Archivo: ' + file : 'Plex no indica ningún archivo',
       minutes ? minutes + ' min' : '',
       item.librarySectionTitle ? 'Biblioteca «' + item.librarySectionTitle + '»' : ''
-    ].filter(Boolean).join(' · ') + '. Si no es esta película, corrígela en Plex con «Corregir coincidencia».';
+    ].filter(Boolean).join(' · ') + '.';
   } catch (err) { /* sin servidor a mano no hay nada que añadir */ }
 }
 
 async function loadPlexDetailData() {
   const detail = state.detail;
-  if (detail && detail.data && detail.type === 'movie') { loadPlexMovieFile(); return; }
+  if (detail && detail.data && detail.type === 'movie') {
+    await verifyPlexMovies();
+    loadPlexMovieFile();
+    return;
+  }
   if (!detail || !detail.data || detail.type !== 'tv') return;
   const plex = getPlex();
   if (!plex.server) return;
@@ -2392,6 +2499,18 @@ function registerServiceWorker() {
 }
 
 document.addEventListener('click', (event) => {
+  const hideButton = event.target.closest('[data-plex-hide]');
+  if (hideButton && state.detail && state.detail.data) {
+    const hide = hideButton.dataset.plexHide === '1';
+    setPlexHidden(state.detail.type, state.detail.id, hide);
+    toast(hide ? 'Etiqueta de Plex quitada.' : 'La etiqueta vuelve a aparecer.');
+    const top = window.scrollY;
+    renderDetail();
+    if (state.detail.type === 'tv') renderSeasonEpisodes();
+    else loadPlexMovieFile();
+    window.scrollTo(0, top);
+    return;
+  }
   const navButton = event.target.closest('[data-nav]');
   if (navButton) {
     goTo(navButton.dataset.nav);

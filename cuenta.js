@@ -504,6 +504,7 @@ async function logout() {
   if (session) {
     try { await sbRequest('/auth/v1/logout?scope=local', { method: 'POST', body: {} }, session.access_token); } catch (err) { /* caduca sola */ }
   }
+  try { await uploadPlexLink(); } catch (err) { /* se queda en este aparato */ }
   // Si Plex ya está a salvo en la cuenta, no se deja su clave en este aparato.
   if (session && getPlex().server && localStorage.getItem(LS_PLEX_LINK.saved) === plexLinkPrint(session.user.id, plexLinkFrom(getPlex()))) disconnectPlex();
   if (synced && session) {
@@ -599,7 +600,7 @@ function renderAuth(view) {
   }
 
   view.innerHTML = '<div class="auth-screen">' +
-    '<div class="auth-brand"><img src="icons/icon.svg?v=17" alt="" width="84" height="84">' +
+    '<div class="auth-brand"><img src="icons/icon.svg?v=18" alt="" width="84" height="84">' +
       '<p class="auth-name">Visto y <em>No Visto</em></p>' +
       '<p class="muted">Tus series y películas: lo que has visto y lo que te queda.</p></div>' +
     '<section class="card auth-card">' + body + '</section>' +

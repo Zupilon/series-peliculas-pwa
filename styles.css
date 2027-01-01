@@ -581,3 +581,4 @@ body::before {
 html, body { overflow-x: clip; overscroll-behavior-x: none; }
 .episode .still { position: relative; }
 .episode .still .badge { top: 4px; right: 4px; padding: 2px 6px; font-size: 0.62rem; }
+.plex-hide { margin: 6px 0 0; padding: 0; color: var(--muted); text-decoration: underline; text-align: left; }

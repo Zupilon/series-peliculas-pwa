@@ -27,7 +27,8 @@ function plexLinkFrom(plex) {
     server: plex.server,
     sections: plex.sections,
     importWatched: plex.importWatched,
-    writeBack: plex.writeBack
+    writeBack: plex.writeBack,
+    hidden: plex.hidden
   };
 }
 
@@ -92,6 +93,7 @@ async function startPlexLink() {
     sections: Array.isArray(link.sections) ? link.sections : [],
     importWatched: link.importWatched !== false,
     writeBack: Boolean(link.writeBack),
+    hidden: link.hidden || {},
     remember: true,
     lastSync: 0,
     lastAutoSyncAttempt: Date.now()
