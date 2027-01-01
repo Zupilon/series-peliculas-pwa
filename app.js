@@ -1,14 +1,14 @@
 'use strict';
 
-/* Visto y No Visto v18
+/* Visto y No Visto v19
    PWA sin compilación: TMDB como catálogo y Plex como biblioteca propia.
    TMDB se consulta a través de la función central tmdb-proxy de Supabase,
    así nadie tiene que pegar su propio token. La lista y el progreso se
    sincronizan con la cuenta (cuenta.js), y el enlace con Plex también,
    cifrado (plex-cuenta.js). */
 
-const APP_VERSION = 'v18';
-const APP_VERSION_NUMBER = 18;
+const APP_VERSION = 'v19';
+const APP_VERSION_NUMBER = 19;
 
 // Sin zoom (pedido por Alvaro): bloquea el pellizco y el doble toque que
 // amplían en iOS, sin interferir con botones ni con el scroll.
@@ -25,7 +25,10 @@ const APP_VERSION_NUMBER = 18;
   var ultimoToque = 0;
   document.addEventListener('touchend', function (e) {
     var ahora = Date.now();
-    if (ahora - ultimoToque <= 300) e.preventDefault();
+    // En botones no hay zoom (touch-action: manipulation): frenar ahí se
+    // comería los toques rápidos seguidos.
+    var boton = e.target.closest && e.target.closest('button, a, input, select, textarea, label, summary');
+    if (ahora - ultimoToque <= 300 && !boton) e.preventDefault();
     ultimoToque = ahora;
   }, { passive: false });
 })();
@@ -1100,6 +1103,7 @@ function bindHomeTop() {
         $('#view').innerHTML = homeHTML(state.homeCache);
         bindHomeTop();
         hydrateNextEpisodes();
+        hydrateWantedMovies();
         verifyPlexMovies();
         hydrateContinueWatching();
       }
@@ -1127,6 +1131,7 @@ function homeHTML(data) {
   const filter = state.homeFilter;
   let html = homeTopHTML();
   html += nextEpisodesSectionHTML();
+  html += wantedMoviesSectionHTML();
   const trending = data.trending.filter((item) => filter === 'all' || itemType(item) === filter);
   const hero = trending.find((item) => item.backdrop_path) || trending[0];
   if (hero) {
@@ -1169,6 +1174,7 @@ async function renderHome(view) {
     view.innerHTML = homeHTML(state.homeCache);
     bindHomeTop();
     hydrateNextEpisodes();
+    hydrateWantedMovies();
     verifyPlexMovies();
     hydrateContinueWatching();
     return;
@@ -1200,6 +1206,7 @@ async function renderHome(view) {
       view.innerHTML = homeHTML(state.homeCache);
       bindHomeTop();
       hydrateNextEpisodes();
+      hydrateWantedMovies();
       verifyPlexMovies();
       hydrateContinueWatching();
     }

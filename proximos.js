@@ -213,3 +213,93 @@ async function writeBackNextToPlex(item) {
     toast('Se guardó en Visto y No Visto, pero no se pudo leer Plex.');
   }
 }
+
+/* «Películas que quieres ver», con el filtro Películas de Inicio. */
+
+const wantedMovies = { data: {}, run: 0 };
+const WANTED_DETAILS = 40; // de cuántas se piden foto, duración y estreno
+
+function wantedEntries() {
+  return Object.values(getLibrary())
+    .filter((entry) => entry && entry.type === 'movie' && entry.status === 'want' && entry.id)
+    .sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+}
+
+function wantedMoviesSectionHTML() {
+  if (state.homeFilter !== 'movie') return '';
+  return '<section class="row-section" id="wanted-movies">' + wantedMoviesInnerHTML() + '</section>';
+}
+
+function wantedCardHTML(entry) {
+  const extra = wantedMovies.data[entry.id] || {};
+  const image = extra.backdrop || entry.poster;
+  const soon = extra.release ? airText(extra.release) : '';
+  return '<div class="next-card' + (soon ? ' soon' : '') + '">' +
+    '<button class="poster-card" type="button" data-open-detail data-type="movie" data-id="' + esc(entry.id) + '">' +
+      '<span class="poster-wrap">' +
+        (image
+          ? '<img src="' + esc(imgUrl(image, 'w500')) + '" alt="" loading="lazy">'
+          : '<span class="poster-placeholder" aria-hidden="true">🎬</span>') +
+        plexBadgeHTML('movie', entry.id, entry.title, entry.year) +
+      '</span>' +
+      '<span class="next-text">' +
+        '<span class="poster-title">' + esc(entry.title) + '</span>' +
+        '<span class="poster-meta">' + esc([entry.year, extra.runtime ? extra.runtime + ' min' : ''].filter(Boolean).join(' · ')) + '</span>' +
+        (soon ? '<span class="poster-meta next-when">' + esc(soon) + '</span>' : '') +
+      '</span>' +
+    '</button>' +
+    (soon ? '' :
+      '<button class="check-button next-check" type="button" data-wanted-watched="' + esc(entry.id) + '" ' +
+        'aria-label="Marcar como vista: ' + esc(entry.title) + '">✓</button>') +
+  '</div>';
+}
+
+function wantedMoviesInnerHTML() {
+  const entries = wantedEntries();
+  return '<h2>Películas que quieres ver</h2>' + (entries.length
+    ? '<div class="next-list">' + entries.map(wantedCardHTML).join('') + '</div>'
+    : '<p class="muted">Todavía no hay ninguna. Abre una película y márcala como «Quiero verla».</p>');
+}
+
+function paintWantedMovies() {
+  const box = $('#wanted-movies');
+  if (!box) return;
+  box.innerHTML = wantedMoviesInnerHTML();
+  $$('[data-wanted-watched]', box).forEach((button) => {
+    button.addEventListener('click', () => markWantedWatched(Number(button.dataset.wantedWatched)));
+  });
+}
+
+async function hydrateWantedMovies() {
+  if (!$('#wanted-movies')) return;
+  const run = wantedMovies.run += 1;
+  paintWantedMovies();
+  const queue = wantedEntries().slice(0, WANTED_DETAILS).filter((entry) => !wantedMovies.data[entry.id]);
+  if (queue.length) {
+    const worker = async () => {
+      while (queue.length) {
+        const id = queue.shift().id;
+        try {
+          const data = await tmdbFetch('/movie/' + id);
+          wantedMovies.data[id] = { backdrop: data.backdrop_path || '', runtime: data.runtime || 0, release: data.release_date || '' };
+        } catch (err) { /* se queda con el póster */ }
+      }
+    };
+    await Promise.all([worker(), worker(), worker(), worker()]);
+    if (run !== wantedMovies.run) return;
+    paintWantedMovies();
+  }
+  verifyPlexMovies();
+}
+
+async function markWantedWatched(id) {
+  const entry = getLibraryEntry('movie', id);
+  if (!entry) return;
+  const library = getLibrary();
+  library[libraryKey('movie', id)] = Object.assign({}, entry, { status: 'watched', updatedAt: Date.now() });
+  saveLibrary(library);
+  toast('Vista: ' + entry.title);
+  paintWantedMovies();
+  const match = findPlexMatch('movie', id, entry.title, entry.year);
+  if (match) await maybeWriteBackToPlex(match, match.item.ratingKey, true);
+}

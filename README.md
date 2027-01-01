@@ -11,7 +11,7 @@ Diseño oscuro azulado casi negro con acento amarillo tipo Plex, pensado primero
 para iPhone y usable también en escritorio. Sin paso de compilación: HTML, CSS
 y JavaScript vanilla que cualquier alojamiento estático sirve tal cual.
 
-**Versión actual: v18** (visible en Ajustes).
+**Versión actual: v19** (visible en Ajustes).
 
 ## Funciones
 
@@ -21,6 +21,8 @@ y JavaScript vanilla que cualquier alojamiento estático sirve tal cual.
   películas en cartelera y próximos estrenos, mejor valoradas.
 - **Tus próximos capítulos** en Inicio: el siguiente episodio de cada serie en
   estado «Viendo», marcable como visto desde ahí, y los que están por estrenar.
+- **Películas que quieres ver**: con el filtro «Películas» de Inicio, las que
+  tienes como «Quiero verla», marcables como vistas desde ahí.
 - **Buscar** series, películas o todo, con póster, año, nota y distintivo de
   tipo (y distintivo «PLEX» si ya lo tienes en tu biblioteca).
 - **Ficha de serie**: sinopsis, géneros, estado, cadena, fechas, próximo y
@@ -171,7 +173,7 @@ caché local sin tocar tu lista.
 | `privacidad.html` | Política de privacidad |
 | `proximos.js` | Próximos capítulos de Inicio |
 | `plex-cuenta.js` | Recordar el enlace con Plex en la cuenta |
-| `deslizar.js` | Cambiar de menú deslizando desde el borde |
+| `deslizar.js` | Cambiar de menú deslizando y proteger el gesto «atrás» |
 | `cuenta.js` | Inicio de sesión, registro, Google y sincronización |
 | `supabase/functions/tmdb-proxy/` | Función central que consulta TMDB con el token en secreto |
 | `manifest.webmanifest` | Manifiesto PWA instalable |

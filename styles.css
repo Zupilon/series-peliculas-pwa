@@ -24,7 +24,7 @@ html, body { margin: 0; padding: 0; }
    vertical y las filas horizontales siguen funcionando. */
 html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body { touch-action: pan-x pan-y; }
-button, a, input, select, textarea, label { touch-action: manipulation; }
+button, a, input, select, textarea, label, summary { touch-action: manipulation; }
 
 body {
   background: radial-gradient(1200px 600px at 80% -10%, #1a2440 0%, var(--bg) 55%);
