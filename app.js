@@ -1,14 +1,14 @@
 'use strict';
 
-/* Visto y No Visto v28
+/* Visto y No Visto v29
    PWA sin compilación: TMDB como catálogo y Plex como biblioteca propia.
    TMDB se consulta a través de la función central tmdb-proxy de Supabase,
    así nadie tiene que pegar su propio token. La lista y el progreso se
    sincronizan con la cuenta (cuenta.js), y el enlace con Plex también,
    cifrado (plex-cuenta.js). */
 
-const APP_VERSION = 'v28';
-const APP_VERSION_NUMBER = 28;
+const APP_VERSION = 'v29';
+const APP_VERSION_NUMBER = 29;
 
 // Sin zoom (pedido por Alvaro): bloquea el pellizco y el doble toque que
 // amplían en iOS, sin interferir con botones ni con el scroll.
@@ -1296,10 +1296,10 @@ function providersHTML(data) {
     if (!providers.length) return;
     any = true;
     html += '<h3>' + group[1] + '</h3><div class="providers">' + providers.map((provider) =>
-      '<span class="provider">' +
-        (provider.logo_path ? '<img src="' + esc(imgUrl(provider.logo_path, 'w92')) + '" alt="" loading="lazy">' : '') +
-        esc(provider.provider_name) +
-      '</span>'
+      // Solo el icono; el nombre queda para lectores de pantalla o si no hay icono.
+      provider.logo_path
+        ? '<img class="provider" src="' + esc(imgUrl(provider.logo_path, 'w92')) + '" alt="' + esc(provider.provider_name) + '" title="' + esc(provider.provider_name) + '" loading="lazy">'
+        : '<span class="provider">' + esc(provider.provider_name) + '</span>'
     ).join('') + '</div>';
   });
   if (!any) html += '<p class="muted">Sin plataformas conocidas en España ahora mismo.</p>';
