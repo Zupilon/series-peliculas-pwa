@@ -11,7 +11,7 @@ Diseño oscuro azulado casi negro con acento amarillo tipo Plex, pensado primero
 para iPhone y usable también en escritorio. Sin paso de compilación: HTML, CSS
 y JavaScript vanilla que cualquier alojamiento estático sirve tal cual.
 
-**Versión actual: v12** (visible en la cabecera y en Ajustes).
+**Versión actual: v13** (visible en la cabecera y en Ajustes).
 
 ## Funciones
 
@@ -19,6 +19,8 @@ y JavaScript vanilla que cualquier alojamiento estático sirve tal cual.
   Plex, destacado grande con fondo, bloque «Seguir viendo» de Plex,
   tendencias de la semana, series y películas populares, series en emisión,
   películas en cartelera y próximos estrenos, mejor valoradas.
+- **Tus próximos capítulos** en Inicio: el siguiente episodio de cada serie en
+  estado «Viendo», marcable como visto desde ahí, y los que están por estrenar.
 - **Buscar** series, películas o todo, con póster, año, nota y distintivo de
   tipo (y distintivo «PLEX» si ya lo tienes en tu biblioteca).
 - **Ficha de serie**: sinopsis, géneros, estado, cadena, fechas, próximo y
@@ -165,6 +167,7 @@ caché local sin tocar tu lista.
 | `app.js` | Toda la lógica: TMDB, Plex, lista, progreso, ajustes |
 | `supabase-series.sql` | Tabla y permisos de la base de datos |
 | `privacidad.html` | Política de privacidad |
+| `proximos.js` | Próximos capítulos de Inicio |
 | `cuenta.js` | Inicio de sesión, registro, Google y sincronización |
 | `supabase/functions/tmdb-proxy/` | Función central que consulta TMDB con el token en secreto |
 | `manifest.webmanifest` | Manifiesto PWA instalable |

@@ -588,3 +588,13 @@ h1, h2, h3 { line-height: 1.15; }
 .delete-account { margin-top: 14px; border-top: 1px solid var(--border); }
 .delete-account summary { color: var(--danger); min-height: 44px; display: flex; align-items: center; cursor: pointer; }
 .delete-account p { margin-top: 0; }
+
+/* ---------- Próximos capítulos ---------- */
+.next-card { position: relative; flex: 0 0 240px; scroll-snap-align: start; }
+.poster-row .next-card .poster-card { width: 100%; }
+.next-card .next-name { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.next-card .next-check { position: absolute; top: 8px; right: 8px; background: rgba(11, 14, 20, 0.78); border-color: rgba(255, 255, 255, 0.55); color: #fff; }
+.next-card .next-check.on { background: var(--ok); border-color: var(--ok); color: #052e1b; }
+.next-card.soon img { opacity: 0.55; }
+.next-card .poster-wrap, .next-card .poster-title, .next-card .poster-meta { display: block; }
+.next-card .badge { white-space: nowrap; }

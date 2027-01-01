@@ -1,14 +1,14 @@
 'use strict';
 
-/* Visto y No Visto v12
+/* Visto y No Visto v13
    PWA sin compilación: TMDB como catálogo y Plex como biblioteca propia.
    TMDB se consulta a través de la función central tmdb-proxy de Supabase,
    así nadie tiene que pegar su propio token. El token de Plex vive solo en
    localStorage de este navegador; la lista y el progreso se sincronizan
    con la cuenta (ver cuenta.js). */
 
-const APP_VERSION = 'v12';
-const APP_VERSION_NUMBER = 12;
+const APP_VERSION = 'v13';
+const APP_VERSION_NUMBER = 13;
 
 // Sin zoom (pedido por Alvaro): bloquea el pellizco y el doble toque que
 // amplían en iOS, sin interferir con botones ni con el scroll.
@@ -937,6 +937,7 @@ function bindHomeTop() {
       if (state.homeCache) {
         $('#view').innerHTML = homeHTML(state.homeCache);
         bindHomeTop();
+        hydrateNextEpisodes();
         hydrateContinueWatching();
         hydratePlexCardThumbs();
       }
@@ -1021,6 +1022,7 @@ function homeHTML(data) {
     html += '<p class="footer-note">Datos e imágenes de TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>';
     return html;
   }
+  html += nextEpisodesSectionHTML();
   const trending = data.trending.filter((item) => filter === 'all' || itemType(item) === filter);
   const hero = trending.find((item) => item.backdrop_path) || trending[0];
   if (hero) {
@@ -1062,6 +1064,7 @@ async function renderHome(view) {
   if (state.homeCache) {
     view.innerHTML = homeHTML(state.homeCache);
     bindHomeTop();
+    hydrateNextEpisodes();
     hydrateContinueWatching();
     hydratePlexCardThumbs();
     return;
@@ -1092,6 +1095,7 @@ async function renderHome(view) {
     if (state.view === 'home') {
       view.innerHTML = homeHTML(state.homeCache);
       bindHomeTop();
+      hydrateNextEpisodes();
       hydrateContinueWatching();
       hydratePlexCardThumbs();
     }
@@ -1266,7 +1270,7 @@ function renderLibrary(view) {
 
 /* ---------------- Ficha de serie / película ---------------- */
 
-async function openDetail(type, id) {
+async function openDetail(type, id, wantedSeason) {
   state.view = 'detail';
   updateNav();
   const view = $('#view');
@@ -1296,7 +1300,8 @@ async function openDetail(type, id) {
     if (type === 'tv') {
       const seasons = (data.seasons || []).filter((season) => season.season_number > 0);
       const firstSeason = seasons.length ? seasons[0].season_number : 1;
-      loadSeason(firstSeason);
+      const wanted = seasons.some((season) => season.season_number === Number(wantedSeason));
+      loadSeason(wanted ? Number(wantedSeason) : firstSeason);
     }
     loadPlexDetailData();
   } catch (err) {
@@ -2359,7 +2364,7 @@ document.addEventListener('click', (event) => {
   }
   const detailButton = event.target.closest('[data-open-detail]');
   if (detailButton) {
-    openDetail(detailButton.dataset.type, detailButton.dataset.id);
+    openDetail(detailButton.dataset.type, detailButton.dataset.id, detailButton.dataset.season);
     return;
   }
   const actionButton = event.target.closest('[data-action]');
