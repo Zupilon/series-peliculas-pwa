@@ -243,6 +243,9 @@ h1, h2, h3 { line-height: 1.15; }
   text-align: center;
 }
 
+/* El atributo hidden manda siempre, aunque el elemento use display: flex. */
+[hidden] { display: none !important; }
+
 .update-banner {
   position: sticky;
   top: 0;
