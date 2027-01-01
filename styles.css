@@ -583,3 +583,8 @@ h1, h2, h3 { line-height: 1.15; }
 .legal { max-width: 720px; margin: 0 auto; padding: calc(20px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom)); line-height: 1.55; }
 .legal li { margin: 8px 0; }
 .legal ul { padding-left: 20px; }
+
+/* ---------- Eliminar cuenta ---------- */
+.delete-account { margin-top: 14px; border-top: 1px solid var(--border); }
+.delete-account summary { color: var(--danger); min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+.delete-account p { margin-top: 0; }

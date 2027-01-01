@@ -511,6 +511,33 @@ async function logout() {
   endSession('Has cerrado la sesión.', 'ok');
 }
 
+async function deleteAccount() {
+  const input = $('#delete-confirm');
+  const button = $('#delete-account');
+  const message = $('#delete-message');
+  if (input.value.trim().toUpperCase() !== 'ELIMINAR') {
+    message.innerHTML = errorHTML('Escribe ELIMINAR para confirmarlo.');
+    return;
+  }
+  button.disabled = true;
+  button.textContent = 'Eliminando…';
+  clearTimeout(account.timer);
+  try {
+    if (account.syncing) await account.syncing.catch(() => {});
+    await sbRequest('/rest/v1/rpc/delete_my_account', { method: 'POST', body: {} }, await accessToken());
+  } catch (err) {
+    message.innerHTML = errorHTML('No se ha eliminado la cuenta. ' + err.message);
+    button.disabled = false;
+    button.textContent = 'Eliminar definitivamente';
+    return;
+  }
+  clearTimeout(account.timer);
+  account.dirty = false;
+  clearLocalData();
+  disconnectPlex();
+  endSession('Tu cuenta y todos sus datos se han eliminado.', 'ok');
+}
+
 /* ---------------- Pantalla de acceso ---------------- */
 
 function needsAuth() {
@@ -570,7 +597,7 @@ function renderAuth(view) {
   }
 
   view.innerHTML = '<div class="auth-screen">' +
-    '<div class="auth-brand"><img src="icons/icon.svg?v=8" alt="" width="84" height="84">' +
+    '<div class="auth-brand"><img src="icons/icon.svg?v=11" alt="" width="84" height="84">' +
       '<p class="auth-name">Visto y <em>No Visto</em></p>' +
       '<p class="muted">Tus series y películas: lo que has visto y lo que te queda.</p></div>' +
     '<section class="card auth-card">' + body + '</section>' +
@@ -689,13 +716,24 @@ function accountSettingsHTML() {
     '<p class="small muted" id="sync-status" role="status">' + esc(syncStatusText()) + '</p>' +
     '<div class="actions">' +
       '<button class="btn secondary" type="button" id="sync-now">Sincronizar ahora</button>' +
-      '<button class="btn danger" type="button" id="logout">Cerrar sesión</button>' +
-    '</div></section>';
+      '<button class="btn secondary" type="button" id="logout">Cerrar sesión</button>' +
+    '</div>' +
+    '<details class="delete-account" id="eliminar-cuenta"><summary>Eliminar cuenta</summary>' +
+      '<p>Se borrarán <strong>para siempre</strong> tu cuenta, tu lista, tus favoritas y tu progreso, también en tus otros dispositivos. Tu Plex no se toca. Si quieres conservar la lista, exporta antes una copia en «Tus datos».</p>' +
+      '<form id="delete-form"><label class="field"><span>Escribe ELIMINAR para confirmarlo</span>' +
+      '<input id="delete-confirm" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>' +
+      '<button class="btn danger" type="submit" id="delete-account">Eliminar definitivamente</button>' +
+      '<div id="delete-message" role="alert"></div></form>' +
+    '</details></section>';
 }
 
 function bindAccountSettings() {
   $('#sync-now').addEventListener('click', () => { syncNow().catch(() => {}); });
   $('#logout').addEventListener('click', logout);
+  $('#delete-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    deleteAccount();
+  });
 }
 
 function paintAvatar() {
