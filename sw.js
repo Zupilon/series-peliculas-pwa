@@ -4,7 +4,6 @@ const APP_SHELL = [
   'index.html',
   'styles.css?v=4',
   'app.js?v=4',
-  'cuenta.js?v=4',
   'manifest.webmanifest',
   'version.json',
   'icons/icon.svg?v=4',
