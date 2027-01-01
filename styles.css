@@ -646,10 +646,14 @@ html, body { overflow-x: clip; overscroll-behavior-x: none; }
 .chapter-watched.on { background: var(--ok); color: #052e1b; }
 .chapter-soon { margin: 0; padding: 12px; border-radius: 14px; background: var(--card-2); text-align: center; font-weight: 650; }
 .chapter-title { margin: 20px 0 4px; font-size: 1.35rem; }
-.ratings { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 9px; margin: 14px 0; }
-.rating { display: flex; flex-direction: column; gap: 1px; padding: 10px 13px; border: 1px solid var(--border); border-radius: 14px; background: rgba(255,255,255,0.04); color: var(--text); text-decoration: none; }
-.rating span, .rating small { color: var(--muted); font-size: 0.78rem; }
-.rating strong { font-size: 1.2rem; }
+.ratings { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 8px 0 6px; }
+.rating { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; color: var(--text); text-decoration: none; }
+.rating strong { font-size: 0.98rem; }
+.rating small { color: var(--muted); font-size: 0.74rem; }
+.rating-icon { position: relative; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; overflow: hidden; background: var(--card-2); color: var(--muted); font-size: 0.56rem; font-weight: 800; }
+.rating-icon img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: var(--card-2); }
 .chapter-overview { line-height: 1.55; }
 .chapter-line { margin: 6px 0; color: var(--muted); font-size: 0.92rem; }
 .chapter-line strong { color: var(--text); }
+.chapter-heading { margin: 16px 0 4px; font-size: 1.05rem; }
+.chapter-overview { margin: 0 0 6px; }

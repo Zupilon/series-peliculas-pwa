@@ -11,7 +11,7 @@ Diseño oscuro azulado casi negro con acento amarillo tipo Plex, pensado primero
 para iPhone y usable también en escritorio. Sin paso de compilación: HTML, CSS
 y JavaScript vanilla que cualquier alojamiento estático sirve tal cual.
 
-**Versión actual: v25** (visible en Ajustes).
+**Versión actual: v26** (visible en Ajustes).
 
 ## Funciones
 
@@ -158,7 +158,8 @@ caché local sin tocar tu lista.
 | `supabase-series.sql` | Tabla y permisos de la base de datos |
 | `privacidad.html` | Política de privacidad |
 | `vistas.js` | Pantallas Series, Películas y Descubrir |
-| `capitulo.js` | Ficha de cada capítulo y sus notas |
+| `capitulo.js` | Ficha de cada capítulo |
+| `notas.js` | Iconos con la nota y enlace a IMDb, Rotten Tomatoes, FilmAffinity y TMDB |
 | `supabase/functions/notas.ts` | Función «notas»: IMDb y Rotten Tomatoes vía OMDb (secreto `OMDB_API_KEY`) |
 | `proximos.js` | Próximos capítulos de Inicio |
 | `plex-cuenta.js` | Recordar el enlace con Plex en la cuenta |

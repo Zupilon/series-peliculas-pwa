@@ -2,10 +2,8 @@
 
 /* Ficha de un capítulo. Se pasa de uno a otro con las flechas o arrastrando. */
 
-const EPISODE_RATINGS_URL = 'https://vibnnllkctaawmhtnotf.supabase.co/functions/v1/notas';
 const episodeShows = {};   // series ya pedidas, por id
 const episodeSeasons = {}; // capítulos ya pedidos, por «id:temporada»
-const episodeRatings = {}; // notas ya pedidas
 
 async function episodeShow(id) {
   if (state.detail && state.detail.data && state.detail.type === 'tv' && state.detail.id === id) episodeShows[id] = state.detail.data;
@@ -146,11 +144,46 @@ function episodeHTML(id, season, number) {
           (watched ? '✓ Visto' : 'Marcar como visto') + '</button>') +
     '<h1 class="chapter-title">' + esc(episode.name || 'Capítulo ' + number) + '</h1>' +
     '<p class="poster-meta">' + esc([episode.air_date ? formatDate(episode.air_date) : '', episode.runtime ? episode.runtime + ' min' : ''].filter(Boolean).join(' · ')) + '</p>' +
-    '<div class="ratings" id="chapter-ratings">' + ratingsHTML(show, episode, episodeRatings[[id, season, number].join(':')]) + '</div>' +
-    '<p class="chapter-overview">' + (episode.overview ? esc(episode.overview) : '<span class="muted">Sin sinopsis en español todavía.</span>') + '</p>' +
+    ratingsRowHTML(episodeTitleInfo(show, episode)) +
+    '<h2 class="chapter-heading">Sinopsis</h2><div id="chapter-overview">' + overviewHTML(episode) + '</div>' +
     (director ? '<p class="chapter-line"><strong>Dirección:</strong> ' + esc(director) + '</p>' : '') +
     (writer ? '<p class="chapter-line"><strong>Guion:</strong> ' + esc(writer) + '</p>' : '') +
     (guests ? '<p class="chapter-line"><strong>Con:</strong> ' + esc(guests) + '</p>' : '');
+}
+
+function episodeTitleInfo(show, episode) {
+  return { type: 'tv', data: show, season: episode.season_number, number: episode.episode_number, vote: episode.vote_average };
+}
+
+function overviewHTML(episode) {
+  if (episode.overview) return '<p class="chapter-overview">' + esc(episode.overview) + '</p>';
+  if (episode.overviewEn) {
+    return '<p class="chapter-overview" lang="en">' + esc(episode.overviewEn) + '</p><p class="small muted">Aún no está en español.</p>';
+  }
+  return '<p class="muted">' + (episode.overviewEn === undefined ? 'Buscando la sinopsis…' : 'Este capítulo aún no tiene sinopsis.') + '</p>';
+}
+
+// Si falta la sinopsis en español, se busca la inglesa (una vez por temporada).
+async function loadEnglishOverview(now) {
+  const list = episodeSeasons[now.id + ':' + now.season] || [];
+  const episode = list.find((item) => item.episode_number === now.number);
+  if (!episode || episode.overview) return;
+  if (episode.overviewEn === undefined) {
+    let english = [];
+    let failed = false;
+    try {
+      english = (await tmdbFetch('/tv/' + now.id + '/season/' + now.season, { language: 'en-US' })).episodes || [];
+    } catch (err) { failed = true; }
+    if (!failed) {
+      list.forEach((item) => {
+        const match = english.find((other) => other.episode_number === item.episode_number);
+        item.overviewEn = (match && match.overview) || '';
+      });
+    }
+    const box = $('#chapter-overview');
+    if (!box || state.episode !== now) return;
+    box.innerHTML = failed ? '<p class="muted">No se ha podido cargar la sinopsis.</p>' : overviewHTML(episode);
+  }
 }
 
 function paintEpisode() {
@@ -164,7 +197,9 @@ function paintEpisode() {
   });
   const watchedButton = $('#chapter-watched', view);
   if (watchedButton) watchedButton.addEventListener('click', toggleChapterWatched);
-  loadEpisodeRatings(now);
+  loadEnglishOverview(now);
+  const episode = (episodeSeasons[now.id + ':' + now.season] || []).find((item) => item.episode_number === now.number);
+  if (episode) loadRatings(episodeTitleInfo(episodeShows[now.id], episode));
   preloadNeighbours(now);
   refreshEpisodeBadge(now);
 }
@@ -203,57 +238,4 @@ async function toggleChapterWatched() {
   button.setAttribute('aria-pressed', String(watched));
   button.textContent = watched ? '✓ Visto' : 'Marcar como visto';
   await writeBackNextToPlex({ id: now.id, title: itemTitle(show), season: now.season, episode: now.number }, watched);
-}
-
-/* ---------------- Notas ---------------- */
-
-function ratingsHTML(show, episode, ratings) {
-  const data = ratings || {};
-  const own = data.episode || {};
-  const whole = data.show || {};
-  const showId = show.external_ids && show.external_ids.imdb_id;
-  const search = encodeURIComponent(itemTitle(show));
-  const tile = (name, url, value, detail) =>
-    '<a class="rating" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer"><span>' + name + '</span>' +
-      '<strong>' + (value ? esc(value) : 'Ver ↗') + '</strong><small>' + detail + '</small></a>';
-  const imdbId = own.imdb ? own.id : showId;
-  return tile('IMDb', imdbId ? 'https://www.imdb.com/title/' + imdbId + '/' : 'https://www.imdb.com/find/?q=' + search,
-      (own.imdb || whole.imdb || '').replace('.', ','), own.imdb ? 'Capítulo' : 'Serie') +
-    tile('Rotten Tomatoes', 'https://www.rottentomatoes.com/search?search=' + search,
-      own.tomatoes || whole.tomatoes, own.tomatoes ? 'Capítulo' : 'Serie') +
-    tile('FilmAffinity', 'https://www.filmaffinity.com/es/search.php?stext=' + search, '', 'Serie') +
-    (episode.vote_average ? tile('TMDB', 'https://www.themoviedb.org/tv/' + show.id + '/season/' + episode.season_number + '/episode/' + episode.episode_number,
-      Number(episode.vote_average).toFixed(1).replace('.', ','), 'Capítulo') : '');
-}
-
-async function fetchRatings(imdb, season, number) {
-  const key = [imdb, season, number].join(':');
-  if (episodeRatings[key]) return episodeRatings[key];
-  const url = new URL(EPISODE_RATINGS_URL);
-  url.searchParams.set('imdb', imdb);
-  if (number) {
-    url.searchParams.set('s', season);
-    url.searchParams.set('e', number);
-  }
-  const response = await fetch(url.toString(), { headers: { apikey: TMDB_PROXY_KEY } });
-  if (!response.ok) return null;
-  episodeRatings[key] = await response.json();
-  return episodeRatings[key];
-}
-
-async function loadEpisodeRatings(now) {
-  const key = [now.id, now.season, now.number].join(':');
-  const show = episodeShows[now.id];
-  const imdb = show.external_ids && show.external_ids.imdb_id;
-  const episode = (episodeSeasons[now.id + ':' + now.season] || []).find((item) => item.episode_number === now.number);
-  if (!imdb || !episode || episodeRatings[key]) return;
-  const results = await Promise.all([
-    now.season ? fetchRatings(imdb, now.season, now.number).catch(() => null) : null,
-    fetchRatings(imdb, 0, 0).catch(() => null)
-  ]);
-  if (!results[0] && !results[1]) return;
-  const ratings = { episode: results[0], show: results[1] };
-  if (results[0] && results[1]) episodeRatings[key] = ratings;
-  const box = $('#chapter-ratings');
-  if (box && state.episode === now) box.innerHTML = ratingsHTML(show, episode, ratings);
 }
