@@ -1,14 +1,14 @@
 'use strict';
 
-/* Visto y No Visto v26
+/* Visto y No Visto v27
    PWA sin compilación: TMDB como catálogo y Plex como biblioteca propia.
    TMDB se consulta a través de la función central tmdb-proxy de Supabase,
    así nadie tiene que pegar su propio token. La lista y el progreso se
    sincronizan con la cuenta (cuenta.js), y el enlace con Plex también,
    cifrado (plex-cuenta.js). */
 
-const APP_VERSION = 'v26';
-const APP_VERSION_NUMBER = 26;
+const APP_VERSION = 'v27';
+const APP_VERSION_NUMBER = 27;
 
 // Sin zoom (pedido por Alvaro): bloquea el pellizco y el doble toque que
 // amplían en iOS, sin interferir con botones ni con el scroll.
@@ -954,8 +954,12 @@ function rememberPlexEpisodes(showRatingKey, episodes) {
   known[showRatingKey] = {
     at: Date.now(),
     keys: episodes.filter((item) => item.season !== null && item.episode !== null)
-      .map((item) => episodeKey(item.season, item.episode))
+      .map((item) => episodeKey(item.season, item.episode)),
+    seen: {} // cuándo se vio cada capítulo, en segundos
   };
+  episodes.forEach((item) => {
+    if (item.viewCount > 0 && item.lastViewedAt) known[showRatingKey].seen[episodeKey(item.season, item.episode)] = item.lastViewedAt;
+  });
   writeJSON(LS.plexEpisodes, known);
 }
 
@@ -966,6 +970,18 @@ function plexHasEpisode(tmdbId, title, year, season, episode) {
   if (!match) return false;
   const known = readShared(LS.plexEpisodes, {})[match.item.ratingKey];
   return known ? known.keys.includes(episodeKey(season, episode)) : null;
+}
+
+// «Visto el 3 dic 2026»: la fecha de Plex si la tiene; si no, la de cuando se marcó en la app.
+function episodeSeenText(tmdbId, title, year, season, episode) {
+  if (!isEpisodeWatched(tmdbId, season, episode)) return '';
+  const key = episodeKey(season, episode);
+  const match = readShared(LS.plex, {}).server ? findPlexMatch('tv', tmdbId, title, year) : null;
+  const known = match && !match.approximate ? readShared(LS.plexEpisodes, {})[match.item.ratingKey] : null;
+  const fromPlex = known && known.seen && known.seen[key];
+  const time = fromPlex ? fromPlex * 1000 : Number((readShared(LS.watched, {})[libraryKey('tv', tmdbId)] || {})[key]);
+  if (!(time > 1e11)) return 'Visto';
+  return 'Visto el ' + new Date(time).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 /* Antes de fiarse de la etiqueta de una película se pregunta al servidor si
@@ -1064,7 +1080,7 @@ async function refreshPlexEpisodes(shows) {
     const saved = known[match.item.ratingKey];
     const grew = saved && match.item.leafCount && match.item.leafCount !== saved.keys.length;
     const age = saved ? Date.now() - saved.at : Infinity;
-    if (age > PLEX_EPISODES_MS || (grew && age > 10 * 60 * 1000)) pending.push(match.item.ratingKey);
+    if (!(saved && saved.seen) || age > PLEX_EPISODES_MS || (grew && age > 10 * 60 * 1000)) pending.push(match.item.ratingKey);
   });
   if (!pending.length) return false;
   try { await ensurePlexReachable(); } catch (err) { return false; }
@@ -1291,18 +1307,17 @@ function providersHTML(data) {
   return html;
 }
 
-function castHTML(data) {
-  const cast = ((data.credits && data.credits.cast) || []).slice(0, 14);
+// Carátulas de los actores: nombre del personaje y, debajo, el del actor.
+function castHTML(people) {
+  const cast = (people || []).filter((person, index, all) => all.findIndex((other) => other.id === person.id) === index).slice(0, 30);
   if (!cast.length) return '';
-  return '<section class="card"><h2>Reparto</h2><div class="cast-row">' + cast.map((person) =>
+  return '<section class="row-section"><h2>Reparto</h2><div class="cast-row">' + cast.map((person) =>
     '<div class="cast-card">' +
       (person.profile_path
-        ? '<img src="' + esc(imgUrl(person.profile_path, 'w185')) + '" alt="' + esc(person.name) + '" loading="lazy">'
+        ? '<img src="' + esc(imgUrl(person.profile_path, 'w185')) + '" alt="" loading="lazy">'
         : '<span class="poster-placeholder" aria-hidden="true">👤</span>') +
-      '<strong>' + esc(person.name) + '</strong>' +
-      '<span>' + esc(person.character || '') + '</span>' +
-    '</div>'
-  ).join('') + '</div></section>';
+      (person.character ? '<strong>' + esc(person.character) + '</strong><span>' + esc(person.name) + '</span>' : '<strong>' + esc(person.name) + '</strong>') +
+    '</div>').join('') + '</div></section>';
 }
 
 function libraryControlsHTML(type, data) {
@@ -1574,8 +1589,8 @@ function renderDetail() {
     '</section>';
   }
 
-  html += castHTML(data);
   html += rowHTML('Recomendadas y parecidas', recommendations, type);
+  html += castHTML(data.credits && data.credits.cast);
   html += '<p class="footer-note">Datos e imágenes de TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>';
 
   $('#view').innerHTML = html;
@@ -1730,6 +1745,7 @@ function renderSeasonEpisodes() {
           episode.runtime ? episode.runtime + ' min' : '',
           episode.vote_average ? '★ ' + Number(episode.vote_average).toFixed(1) : ''
         ].filter(Boolean).join(' · ')) + '</span>' +
+        (watched ? '<span class="seen-date">✓ ' + esc(episodeSeenText(detail.id, itemTitle(detail.data), itemYear(detail.data), episode.season_number, episode.episode_number)) + '</span>' : '') +
         (episode.overview ? '<p>' + esc(episode.overview) + '</p>' : '') +
       '</div>' +
       '<button class="check-button ' + (watched ? 'on' : '') + '" type="button" ' +

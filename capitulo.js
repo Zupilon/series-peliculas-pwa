@@ -3,6 +3,7 @@
 /* Ficha de un capítulo. Se pasa de uno a otro con las flechas o arrastrando. */
 
 const episodeShows = {};   // series ya pedidas, por id
+const episodeCasts = {};   // reparto fijo de cada temporada, igual
 const episodeSeasons = {}; // capítulos ya pedidos, por «id:temporada»
 
 async function episodeShow(id) {
@@ -13,7 +14,11 @@ async function episodeShow(id) {
 
 async function episodeList(id, season) {
   const key = id + ':' + season;
-  if (!episodeSeasons[key]) episodeSeasons[key] = (await tmdbFetch('/tv/' + id + '/season/' + season)).episodes || [];
+  if (!episodeSeasons[key]) {
+    const data = await tmdbFetch('/tv/' + id + '/season/' + season, { append_to_response: 'credits' });
+    episodeCasts[key] = (data.credits && data.credits.cast) || [];
+    episodeSeasons[key] = data.episodes || [];
+  }
   return episodeSeasons[key];
 }
 
@@ -123,7 +128,6 @@ function episodeHTML(id, season, number) {
   const crew = (job) => (episode.crew || []).filter((person) => person.job === job).map((person) => person.name).slice(0, 3).join(', ');
   const director = crew('Director');
   const writer = crew('Writer');
-  const guests = (episode.guest_stars || []).slice(0, 6).map((person) => person.name).join(', ');
   return episodeBackHTML() +
     '<div class="chapter-image">' +
       (image ? '<img src="' + esc(imgUrl(image, 'w780')) + '" alt="">' : '<span class="poster-placeholder" aria-hidden="true">▶</span>') +
@@ -141,14 +145,21 @@ function episodeHTML(id, season, number) {
     (soon
       ? '<p class="chapter-soon">' + (episode.air_date ? esc(airText(episode.air_date)) : 'Sin fecha de estreno') + '</p>'
       : '<button class="btn chapter-watched' + (watched ? ' on' : '') + '" type="button" id="chapter-watched" aria-pressed="' + watched + '">' +
-          (watched ? '✓ Visto' : 'Marcar como visto') + '</button>') +
+          (watched ? '✓ Visto' : 'Marcar como visto') + '</button>' +
+        '<p class="seen-date" id="chapter-seen">' + esc(chapterSeen(show, season, number)) + '</p>') +
     '<h1 class="chapter-title">' + esc(episode.name || 'Capítulo ' + number) + '</h1>' +
     '<p class="poster-meta">' + esc([episode.air_date ? formatDate(episode.air_date) : '', episode.runtime ? episode.runtime + ' min' : ''].filter(Boolean).join(' · ')) + '</p>' +
     ratingsRowHTML(episodeTitleInfo(show, episode)) +
     '<h2 class="chapter-heading">Sinopsis</h2><div id="chapter-overview">' + overviewHTML(episode) + '</div>' +
     (director ? '<p class="chapter-line"><strong>Dirección:</strong> ' + esc(director) + '</p>' : '') +
     (writer ? '<p class="chapter-line"><strong>Guion:</strong> ' + esc(writer) + '</p>' : '') +
-    (guests ? '<p class="chapter-line"><strong>Con:</strong> ' + esc(guests) + '</p>' : '');
+    castHTML((episodeCasts[id + ':' + season] || []).concat(episode.guest_stars || []));
+}
+
+// El botón ya dice «Visto»: debajo solo hace falta la fecha.
+function chapterSeen(show, season, number) {
+  const text = episodeSeenText(show.id, itemTitle(show), itemYear(show), season, number);
+  return text === 'Visto' ? '' : text;
 }
 
 function episodeTitleInfo(show, episode) {
@@ -219,6 +230,8 @@ async function refreshEpisodeBadge(now) {
   const changed = await refreshPlexEpisodes([item]);
   const box = $('.chapter-image');
   if (!changed || state.episode !== now || state.view !== 'episode' || !box) return;
+  const seen = $('#chapter-seen');
+  if (seen) seen.textContent = chapterSeen(show, now.season, now.number);
   const old = $('.badge', box);
   if (old) old.remove();
   box.insertAdjacentHTML('beforeend', plexEpisodeBadgeHTML(item.id, item.title, item.year, item.season, item.episode));
@@ -237,5 +250,6 @@ async function toggleChapterWatched() {
   button.classList.toggle('on', watched);
   button.setAttribute('aria-pressed', String(watched));
   button.textContent = watched ? '✓ Visto' : 'Marcar como visto';
+  $('#chapter-seen').textContent = chapterSeen(show, now.season, now.number);
   await writeBackNextToPlex({ id: now.id, title: itemTitle(show), season: now.season, episode: now.number }, watched);
 }
