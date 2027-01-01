@@ -1,18 +1,23 @@
 'use strict';
 
-/* Visto y No Visto v5
+/* Visto y No Visto v6
    PWA sin compilación: TMDB como catálogo y Plex como biblioteca propia.
-   Los tokens de TMDB y Plex viven solo en localStorage de este navegador;
-   la lista y el progreso se sincronizan con la cuenta (ver cuenta.js). */
+   TMDB se consulta a través de la función central tmdb-proxy de Supabase,
+   así nadie tiene que pegar su propio token. El token de Plex vive solo en
+   localStorage de este navegador; la lista y el progreso se sincronizan
+   con la cuenta (ver cuenta.js). */
 
-const APP_VERSION = 'v5';
-const APP_VERSION_NUMBER = 5;
-const TMDB_BASE = 'https://api.themoviedb.org/3';
+const APP_VERSION = 'v6';
+const APP_VERSION_NUMBER = 6;
+// Función central que habla con TMDB. La clave de abajo es la publicable de
+// Supabase (pública, pensada para ir en la app); el token de TMDB es un
+// secreto del servidor y nunca llega al navegador.
+const TMDB_PROXY = 'https://vibnnllkctaawmhtnotf.supabase.co/functions/v1/tmdb-proxy';
+const TMDB_PROXY_KEY = 'sb_publishable_cXRD3Ku1sEnfqYfUDIScdQ_DK7GMKEr';
 const TMDB_IMG = 'https://image.tmdb.org/t/p/';
 const PLEX_TV = 'https://plex.tv';
 
 const LS = {
-  tmdbToken: 'sp_tmdb_token',
   library: 'sp_library',
   watched: 'sp_watched_episodes',
   plex: 'sp_plex',
@@ -225,70 +230,37 @@ function watchedCountForShow(showId) {
 
 /* ---------------- TMDB ---------------- */
 
-function getTmdbToken() {
-  return (localStorage.getItem(LS.tmdbToken) || '').trim();
-}
-
-function isTmdbV3Key(token) {
-  return /^[a-f0-9]{32}$/i.test(token || '');
-}
-
 async function tmdbFetch(path, params) {
-  const token = getTmdbToken();
-  if (!token) {
-    const err = new Error('Falta el token de TMDB. Añádelo en Ajustes.');
-    err.code = 'NO_TOKEN';
-    throw err;
-  }
-  const url = new URL(TMDB_BASE + path);
+  const url = new URL(TMDB_PROXY);
+  url.searchParams.set('path', path);
   const query = Object.assign({ language: 'es-ES' }, params || {});
   Object.keys(query).forEach((key) => {
     if (query[key] !== undefined && query[key] !== null && query[key] !== '') {
       url.searchParams.set(key, query[key]);
     }
   });
-  const headers = { accept: 'application/json' };
-  if (isTmdbV3Key(token)) {
-    url.searchParams.set('api_key', token);
-  } else {
-    headers.Authorization = 'Bearer ' + token;
-  }
   let response;
   try {
-    response = await fetch(url.toString(), { headers: headers });
+    response = await fetch(url.toString(), {
+      headers: { accept: 'application/json', apikey: TMDB_PROXY_KEY }
+    });
   } catch (err) {
-    const networkError = new Error('Sin conexión con TMDB. Comprueba tu conexión a internet y reinténtalo.');
+    const networkError = new Error('Sin conexión con el catálogo. Comprueba tu conexión a internet y reinténtalo.');
     networkError.code = 'NETWORK';
     throw networkError;
   }
-  if (response.status === 401) {
-    const err = new Error('Token de TMDB no válido. Revisa que hayas pegado el «API Read Access Token» completo en Ajustes.');
-    err.code = 'UNAUTHORIZED';
-    throw err;
-  }
-  if (response.status === 429) {
-    const err = new Error('TMDB ha limitado las peticiones por un momento (error 429). Espera unos segundos y reinténtalo.');
-    err.code = 'RATE_LIMIT';
-    throw err;
-  }
+  let data = null;
+  try { data = await response.json(); } catch (err) { /* respuesta sin JSON */ }
   if (!response.ok) {
-    const err = new Error('TMDB respondió con error ' + response.status + '. Reinténtalo en unos segundos.');
-    err.code = 'HTTP_' + response.status;
+    const message = (data && data.mensaje) ||
+      (response.status === 429
+        ? 'TMDB ha limitado las peticiones por un momento. Espera unos segundos y reinténtalo.'
+        : 'El catálogo respondió con error ' + response.status + '. Reinténtalo en unos segundos.');
+    const err = new Error(message);
+    err.code = (data && data.codigo) || ('HTTP_' + response.status);
     throw err;
   }
-  return response.json();
-}
-
-async function testTmdbToken(token) {
-  const previous = localStorage.getItem(LS.tmdbToken);
-  localStorage.setItem(LS.tmdbToken, token);
-  try {
-    await tmdbFetch('/configuration');
-  } catch (err) {
-    if (previous) localStorage.setItem(LS.tmdbToken, previous);
-    else localStorage.removeItem(LS.tmdbToken);
-    throw err;
-  }
+  return data;
 }
 
 /* ---------------- Plex ---------------- */
@@ -795,55 +767,6 @@ function rowHTML(title, items, forcedType) {
     '</div></section>';
 }
 
-function setupHTML() {
-  return '<section class="card">' +
-    '<h2>Conecta TMDB para empezar</h2>' +
-    '<p>Visto y No Visto usa <strong>TMDB</strong> como catálogo: títulos, pósteres, sinopsis, temporadas, episodios y dónde ver cada cosa en España. Para cargar datos reales necesitas tu token gratuito de TMDB. Sin token no hay catálogo de mentira: solo esta pantalla y tu lista local.</p>' +
-    '<ol class="setup-steps">' +
-      '<li>Crea una cuenta gratuita en <a href="https://www.themoviedb.org/signup" target="_blank" rel="noopener">themoviedb.org</a> (mejor desde el ordenador, el registro de la API no está optimizado para móvil).</li>' +
-      '<li>Entra en tu cuenta → <strong>Ajustes</strong> → <strong>API</strong> y solicita acceso como desarrollador para uso personal.</li>' +
-      '<li>Copia el <strong>API Read Access Token</strong> (el texto largo) y pégalo aquí abajo o en Ajustes. También vale la clave API v3 de 32 caracteres.</li>' +
-    '</ol>' +
-    '<form id="tmdb-setup-form">' +
-      '<label class="field"><span>API Read Access Token de TMDB</span>' +
-      '<input id="tmdb-setup-token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Pega tu token de TMDB"></label>' +
-      '<button class="btn" type="submit">Guardar y cargar el catálogo</button>' +
-      '<p class="small muted">El token se guarda solo en este navegador y solo se envía a api.themoviedb.org. Nunca lo compartas ni lo subas a GitHub.</p>' +
-      '<div id="tmdb-setup-error"></div>' +
-    '</form>' +
-  '</section>' +
-  '<section class="card"><h2>Tu lista sigue aquí</h2>' +
-  '<p class="muted">Aunque no conectes TMDB, puedes ver lo que ya tengas guardado en «Mi lista» y conectar tu Plex en Ajustes.</p>' +
-  '<button class="btn secondary" type="button" data-nav-go="library">Ir a Mi lista</button></section>';
-}
-
-function bindSetupForm() {
-  const form = $('#tmdb-setup-form');
-  if (!form) return;
-  form.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const token = $('#tmdb-setup-token').value.trim();
-    const errorBox = $('#tmdb-setup-error');
-    if (!token) {
-      errorBox.innerHTML = errorHTML('Pega primero tu token de TMDB.');
-      return;
-    }
-    const button = form.querySelector('button[type="submit"]');
-    button.disabled = true;
-    button.textContent = 'Comprobando token…';
-    try {
-      await testTmdbToken(token);
-      toast('Token de TMDB guardado. Cargando catálogo…');
-      state.homeCache = null;
-      render();
-    } catch (err) {
-      errorBox.innerHTML = errorHTML(err.message);
-      button.disabled = false;
-      button.textContent = 'Guardar y cargar el catálogo';
-    }
-  });
-}
-
 function homeTopHTML() {
   const chips = [
     ['all', 'Todo'],
@@ -990,11 +913,6 @@ function homeHTML(data) {
 }
 
 async function renderHome(view) {
-  if (!getTmdbToken()) {
-    view.innerHTML = setupHTML();
-    bindSetupForm();
-    return;
-  }
   if (state.homeCache) {
     view.innerHTML = homeHTML(state.homeCache);
     bindHomeTop();
@@ -1081,11 +999,6 @@ async function hydrateContinueWatching() {
 }
 
 function renderSearch(view) {
-  if (!getTmdbToken()) {
-    view.innerHTML = setupHTML();
-    bindSetupForm();
-    return;
-  }
   view.innerHTML =
     '<h1>Buscar</h1>' +
     '<label class="field"><span>Título de la serie o película</span>' +
@@ -1213,14 +1126,6 @@ async function openDetail(type, id) {
   const view = $('#view');
   view.innerHTML = loadingHTML('Cargando ficha…');
   window.scrollTo({ top: 0 });
-  if (!getTmdbToken()) {
-    const entry = getLibraryEntry(type, id);
-    view.innerHTML = '<button class="btn secondary small-btn" type="button" data-nav-go="library">← Volver a Mi lista</button>' +
-      '<section class="card" style="margin-top:14px"><h2>' + esc(entry ? entry.title : 'Ficha') + '</h2>' +
-      '<p class="muted">Para ver la ficha completa, temporadas y episodios necesitas conectar TMDB en Ajustes.</p>' +
-      '<button class="btn" type="button" data-nav-go="settings">Ir a Ajustes</button></section>';
-    return;
-  }
   try {
     const basePath = '/' + type + '/' + id;
     const requests = [
@@ -1744,7 +1649,6 @@ function renderSeasonEpisodes() {
 /* ---------------- Ajustes ---------------- */
 
 function renderSettings(view) {
-  const hasToken = Boolean(getTmdbToken());
   const plex = getPlex();
   view.innerHTML =
     '<h1>Ajustes</h1>' +
@@ -1753,23 +1657,7 @@ function renderSettings(view) {
 
     '<section class="card"><h2>TMDB</h2>' +
       '<p class="muted">Catálogo de series y películas en español, con dónde verlas en España. ' +
-      (hasToken ? 'Token guardado en este navegador.' : 'Todavía no hay token guardado.') + '</p>' +
-      '<ol class="setup-steps">' +
-        '<li>Crea una cuenta gratuita en <a href="https://www.themoviedb.org/signup" target="_blank" rel="noopener">themoviedb.org</a> (mejor desde el ordenador).</li>' +
-        '<li>Tu cuenta → <strong>Ajustes</strong> → <strong>API</strong> → solicita acceso como desarrollador para uso personal.</li>' +
-        '<li>Copia el <strong>API Read Access Token</strong> y pégalo aquí. También vale la clave API v3 de 32 caracteres.</li>' +
-      '</ol>' +
-      '<form id="tmdb-settings-form">' +
-        '<label class="field"><span>API Read Access Token de TMDB</span>' +
-        '<input id="tmdb-settings-token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="' +
-        (hasToken ? 'Token guardado — pega uno nuevo para cambiarlo' : 'Pega tu token de TMDB') + '"></label>' +
-        '<div class="actions">' +
-          '<button class="btn" type="submit">Guardar token</button>' +
-          (hasToken ? '<button class="btn danger" type="button" id="tmdb-remove-token">Quitar token</button>' : '') +
-        '</div>' +
-        '<div id="tmdb-settings-message"></div>' +
-        '<p class="small muted">El token se guarda solo en este navegador y solo se envía a api.themoviedb.org. Nunca lo subas a GitHub ni lo compartas.</p>' +
-      '</form>' +
+      'Funciona directamente, sin que tengas que pegar ningún token: el acceso a TMDB lo pone el servidor de la app.</p>' +
     '</section>' +
 
     '<section class="card plex-panel"><h2>Plex</h2><div id="plex-settings">' +
@@ -1777,14 +1665,14 @@ function renderSettings(view) {
     '</div></section>' +
 
     '<section class="card"><h2>Tus datos</h2>' +
-      '<p class="muted">Mi lista, favoritas y progreso de episodios se guardan <strong>en tu cuenta</strong> y aparecen en todos los dispositivos donde entres. Los tokens de TMDB y Plex no: esos se quedan solo en este navegador.</p>' +
+      '<p class="muted">Mi lista, favoritas y progreso de episodios se guardan <strong>en tu cuenta</strong> y aparecen en todos los dispositivos donde entres. El token de Plex no: ese se queda solo en este navegador.</p>' +
       '<div class="actions">' +
         '<button class="btn secondary" type="button" id="export-data">Exportar copia JSON</button>' +
         '<label class="btn secondary" for="import-data-file" style="cursor:pointer">Importar copia JSON</label>' +
         '<input id="import-data-file" type="file" accept="application/json,.json" hidden>' +
       '</div>' +
       '<div id="data-message"></div>' +
-      '<p class="small muted">La copia incluye Mi lista y progreso. No incluye tokens de TMDB ni de Plex.</p>' +
+      '<p class="small muted">La copia incluye Mi lista y progreso. No incluye el token de Plex.</p>' +
     '</section>' +
 
     '<section class="card"><h2>Aplicación</h2>' +
@@ -1802,48 +1690,11 @@ function renderSettings(view) {
     '</section>';
 
   bindAccountSettings();
-  bindTmdbSettings();
   bindPlexSettings();
   bindDataSettings();
   const updateButton = $('#check-update');
   if (updateButton) {
     updateButton.addEventListener('click', () => checkForUpdates(true));
-  }
-}
-
-function bindTmdbSettings() {
-  const form = $('#tmdb-settings-form');
-  if (!form) return;
-  form.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const token = $('#tmdb-settings-token').value.trim();
-    const message = $('#tmdb-settings-message');
-    if (!token) {
-      message.innerHTML = errorHTML('Pega primero tu token de TMDB.');
-      return;
-    }
-    const button = form.querySelector('button[type="submit"]');
-    button.disabled = true;
-    button.textContent = 'Comprobando…';
-    try {
-      await testTmdbToken(token);
-      state.homeCache = null;
-      toast('Token de TMDB guardado.');
-      renderSettings($('#view'));
-    } catch (err) {
-      message.innerHTML = errorHTML(err.message);
-      button.disabled = false;
-      button.textContent = 'Guardar token';
-    }
-  });
-  const remove = $('#tmdb-remove-token');
-  if (remove) {
-    remove.addEventListener('click', () => {
-      localStorage.removeItem(LS.tmdbToken);
-      state.homeCache = null;
-      toast('Token de TMDB eliminado de este navegador.');
-      renderSettings($('#view'));
-    });
   }
 }
 
@@ -2374,6 +2225,8 @@ document.addEventListener('click', (event) => {
 });
 
 document.addEventListener('DOMContentLoaded', () => {
+  // Versiones anteriores guardaban un token de TMDB por usuario; ya no hace falta.
+  try { localStorage.removeItem('sp_tmdb_token'); } catch (err) { /* sin almacenamiento */ }
   $('#version-label').textContent = APP_VERSION;
   const headerSettings = $('#header-settings');
   if (headerSettings) headerSettings.addEventListener('click', () => goTo('settings'));

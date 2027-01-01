@@ -11,7 +11,7 @@ Diseño oscuro azulado casi negro con acento amarillo tipo Plex, pensado primero
 para iPhone y usable también en escritorio. Sin paso de compilación: HTML, CSS
 y JavaScript vanilla que cualquier alojamiento estático sirve tal cual.
 
-**Versión actual: v5** (visible en la cabecera y en Ajustes).
+**Versión actual: v6** (visible en la cabecera y en Ajustes).
 
 ## Funciones
 
@@ -91,22 +91,16 @@ Si Google no está activado en Supabase, el botón lo avisa y se puede entrar
 con correo. La clave de `cuenta.js` es la pública; la `service_role` y el
 secreto de Google **nunca** van en este repositorio.
 
-## Conectar TMDB (necesario para el catálogo)
+## Catálogo TMDB (sin token por usuario)
 
-Sin token, la app muestra la pantalla de configuración y tu lista local; no
-hay catálogo de mentira.
-
-1. Crea una cuenta gratuita en [themoviedb.org](https://www.themoviedb.org)
-   (mejor desde el ordenador: el registro de la API no está optimizado para
-   móvil).
-2. Entra en tu cuenta → **Ajustes** → **API** y solicita acceso como
-   desarrollador para uso personal.
-3. Copia el **API Read Access Token** (el texto largo) y pégalo en la app, en
-   la pantalla inicial o en **Ajustes → TMDB**. También vale la clave API v3
-   de 32 caracteres.
-
-El token se guarda **solo en tu navegador** (localStorage) y solo se envía a
-`api.themoviedb.org`. Nunca lo subas a GitHub ni lo compartas.
+El catálogo funciona directamente para cualquiera, sin pegar ningún token.
+Las llamadas a TMDB pasan por la Edge Function `tmdb-proxy` del proyecto
+Supabase `seriesapp` (código en `supabase/functions/tmdb-proxy/`), que guarda
+el token de TMDB como secreto del servidor (`TMDB_READ_ACCESS_TOKEN`, creado
+en Supabase → Edge Functions → Secrets) y solo permite rutas de lectura.
+El token nunca llega al navegador ni está en este repositorio. La app es
+gratuita y sin ingresos; si algún día generara ingresos haría falta la
+licencia comercial de TMDB.
 
 ## Conectar Plex (opcional)
 
@@ -147,7 +141,8 @@ caché local sin tocar tu lista.
   navegador para usar la app sin conexión. Si cambias algo en dos dispositivos,
   gana el cambio más reciente de cada título o episodio. También puedes
   **Exportar/Importar copia JSON** en Ajustes. La copia no incluye tokens.
-- **Tokens de TMDB y Plex**: solo en tu navegador, nunca en este repositorio.
+- **Token de Plex**: solo en tu navegador, nunca en este repositorio.
+- **Token de TMDB**: secreto del servidor en Supabase, nunca en el navegador ni en este repositorio.
 - **Caché de Plex**: copia local de los títulos de tu biblioteca para pintar
   distintivos sin llamar a tu servidor en cada pantalla.
 
@@ -160,6 +155,7 @@ caché local sin tocar tu lista.
 | `app.js` | Toda la lógica: TMDB, Plex, lista, progreso, ajustes |
 | `supabase-series.sql` | Tabla y permisos de la base de datos |
 | `cuenta.js` | Inicio de sesión, registro, Google y sincronización |
+| `supabase/functions/tmdb-proxy/` | Función central que consulta TMDB con el token en secreto |
 | `manifest.webmanifest` | Manifiesto PWA instalable |
 | `sw.js` | Service worker con caché versionada |
 | `version.json` | Versión publicada, para detectar actualizaciones |

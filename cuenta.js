@@ -311,7 +311,7 @@ async function runSync() {
 }
 
 function refreshAfterSync() {
-  if (state.view === 'library' || (state.view === 'home' && getTmdbToken())) render();
+  if (state.view === 'library' || state.view === 'home') render();
 }
 
 function paintSyncStatus() {
