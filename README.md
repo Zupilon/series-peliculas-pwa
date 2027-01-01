@@ -11,27 +11,23 @@ Diseño oscuro azulado casi negro con acento amarillo tipo Plex, pensado primero
 para iPhone y usable también en escritorio. Sin paso de compilación: HTML, CSS
 y JavaScript vanilla que cualquier alojamiento estático sirve tal cual.
 
-**Versión actual: v21** (visible en Ajustes).
+**Versión actual: v22** (visible en Ajustes).
 
 ## Funciones
 
-- **Inicio**: chips Todo / Series /
-  Películas, destacado grande con fondo, bloque «Seguir viendo» de Plex,
-  tendencias de la semana, series y películas populares, series en emisión,
-  películas en cartelera y próximos estrenos, mejor valoradas.
-- **Tus próximos capítulos** en Inicio: el siguiente episodio de cada serie en
-  estado «Viendo», marcable como visto desde ahí, y los que están por estrenar.
-- **Películas que quieres ver**: con el filtro «Películas» de Inicio, las que
-  tienes como «Quiero verla», marcables como vistas desde ahí.
-- **Buscar** series, películas o todo, con póster, año, nota y distintivo de
-  tipo (y distintivo «PLEX» si ya lo tienes en tu biblioteca).
+- **Series**: tus próximos capítulos (el siguiente episodio de cada serie en
+  estado «Viendo», marcable como visto desde ahí, y los que están por
+  estrenar), «Seguir viendo» de Plex y todas tus series por estado.
+- **Películas**: las que quieres ver, «Seguir viendo» de Plex y tus películas.
+- **Descubrir**: buscador, tendencias, populares, en emisión, en cartelera,
+  próximos estrenos y mejor valoradas, con filtro Todo / Series / Películas.
 - **Ficha de serie**: sinopsis, géneros, estado, cadena, fechas, próximo y
   último episodio, reparto, tráiler de YouTube, recomendaciones, dónde verla
   en España, temporadas y episodios marcables con progreso.
 - **Ficha de película**: sinopsis, duración, reparto, tráiler,
   recomendaciones, dónde verla en España y marcar vista.
-- **Mi lista**: estados «Quiero verla», «Viendo» y «Vista», favoritas, filtros
-  por tipo y estado, y progreso de episodios. Exportar/importar copia en JSON.
+- **Estados** «Quiero verla», «Viendo» y «Vista», favoritas y progreso de
+  episodios. Exportar/importar copia en JSON.
 - **Plex**: conexión con código en plex.tv/link o manual con URL y token,
   distintivo «EN TU PLEX», panel en la ficha con lo que tienes y el siguiente
   episodio sin ver, importar vistos desde Plex y, si lo activas, marcar
@@ -39,21 +35,11 @@ y JavaScript vanilla que cualquier alojamiento estático sirve tal cual.
 - **Actualizaciones**: botón «Buscar actualización» en Ajustes; avisa solo si
   la versión publicada es más nueva y actualizar no borra tus datos.
 
-## Estado del repositorio y publicación
+## Publicación
 
-Este repositorio es **privado de momento, por decisión de Alvaro**. Mientras
-sea privado **no se puede publicar gratis con GitHub Pages** (el plan gratuito
-de GitHub solo ofrece Pages en repositorios públicos), así que Pages no está
-activado y la app todavía no tiene URL pública.
-
-Opciones futuras cuando se quiera publicar:
-
-1. **Hacer público el repositorio** y activar GitHub Pages (pasos abajo).
-   El código no contiene ningún secreto: los tokens los mete cada usuario en
-   su navegador, así que hacerlo público no expone claves.
-2. **Usar otro alojamiento gratuito compatible con repositorio privado**
-   (por ejemplo Cloudflare Pages, Netlify o Vercel conectados al repo privado),
-   manteniendo el repo privado.
+La app está publicada con GitHub Pages, desde la rama `main`, en
+<https://zupilon.github.io/series-peliculas-pwa/>. El código no contiene
+ningún secreto.
 
 ### Activar GitHub Pages (solo si el repo se hace público)
 
@@ -171,6 +157,7 @@ caché local sin tocar tu lista.
 | `app.js` | Toda la lógica: TMDB, Plex, lista, progreso, ajustes |
 | `supabase-series.sql` | Tabla y permisos de la base de datos |
 | `privacidad.html` | Política de privacidad |
+| `vistas.js` | Pantallas Series, Películas y Descubrir |
 | `proximos.js` | Próximos capítulos de Inicio |
 | `plex-cuenta.js` | Recordar el enlace con Plex en la cuenta |
 | `deslizar.js` | Cambiar de menú deslizando y proteger el gesto «atrás» |

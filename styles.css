@@ -13,7 +13,7 @@
   --danger: #f87171;
   --border: rgba(255, 255, 255, 0.1);
   --radius: 16px;
-  --nav-height: 64px;
+  --nav-height: 56px;
 }
 
 * { box-sizing: border-box; }
@@ -279,7 +279,7 @@ h1, h2, h3 { line-height: 1.15; }
   background: linear-gradient(180deg, rgba(11,14,20,0.05) 30%, rgba(11,14,20,0.94) 100%);
 }
 .hero-content { position: relative; z-index: 1; padding: 20px; max-width: 720px; }
-.hero-content h1 { margin: 6px 0; font-size: clamp(1.6rem, 5vw, 2.6rem); }
+.hero-content .hero-title { margin: 6px 0; font-size: clamp(1.6rem, 5vw, 2.6rem); }
 .hero-content p { color: #d7deee; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 
 .row-section { margin: 22px 0; }
@@ -601,3 +601,13 @@ html, body { overflow-x: clip; overscroll-behavior-x: none; }
   background: radial-gradient(1200px 600px at 80% -10%, #1a2440 0%, var(--bg) 55%);
   will-change: transform;
 }
+
+/* ---------- Barra inferior solo con iconos ---------- */
+.bottom-nav button svg { width: 27px; height: 27px; fill: none; stroke: currentColor; stroke-width: 1.800; stroke-linecap: round; stroke-linejoin: round; }
+.bottom-nav button.active svg { stroke-width: 2.200; }
+.bottom-nav button { position: relative; }
+.bottom-nav button.active::after { content: ""; position: absolute; bottom: 5px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.view > h1 { margin: 4px 0 14px; font-size: 1.7rem; }
+.search-field { margin: 0 0 12px; }
+.more-button { width: 100%; margin-top: 16px; }

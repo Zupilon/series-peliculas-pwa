@@ -1,16 +1,17 @@
-const CACHE_NAME = 'series-peliculas-pwa-v21';
+const CACHE_NAME = 'series-peliculas-pwa-v22';
 const APP_SHELL = [
   './',
   'index.html',
-  'styles.css?v=21',
-  'app.js?v=21',
-  'proximos.js?v=21',
-  'cuenta.js?v=21',
-  'deslizar.js?v=21',
-  'plex-cuenta.js?v=21',
+  'styles.css?v=22',
+  'app.js?v=22',
+  'vistas.js?v=22',
+  'proximos.js?v=22',
+  'cuenta.js?v=22',
+  'deslizar.js?v=22',
+  'plex-cuenta.js?v=22',
   'manifest.webmanifest',
   'version.json',
-  'icons/icon.svg?v=21',
+  'icons/icon.svg?v=22',
   'icons/icon-192.png',
   'icons/icon-512.png',
   'icons/apple-touch-icon.png'

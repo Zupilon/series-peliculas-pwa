@@ -321,7 +321,7 @@ async function runSync() {
 }
 
 function refreshAfterSync() {
-  if (state.view === 'library' || state.view === 'home') render();
+  if (state.view === 'series' || state.view === 'movies') render();
 }
 
 function paintSyncStatus() {
@@ -351,7 +351,7 @@ async function afterLogin(session) {
   }
   localStorage.setItem(LS_ACCOUNT.owner, session.user.id);
   account.message = null;
-  state.view = 'home';
+  state.view = 'series';
   render();
   try {
     await syncNow();
@@ -600,7 +600,7 @@ function renderAuth(view) {
   }
 
   view.innerHTML = '<div class="auth-screen">' +
-    '<div class="auth-brand"><img src="icons/icon.svg?v=21" alt="" width="84" height="84">' +
+    '<div class="auth-brand"><img src="icons/icon.svg?v=22" alt="" width="84" height="84">' +
       '<p class="auth-name">Visto y <em>No Visto</em></p>' +
       '<p class="muted">Tus series y películas: lo que has visto y lo que te queda.</p></div>' +
     '<section class="card auth-card">' + body + '</section>' +

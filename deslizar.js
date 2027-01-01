@@ -10,8 +10,8 @@
    Además, el gesto «atrás» del propio sistema no saca de la app: se guardan
    unas entradas de reserva en el historial y se convierte en «menú anterior». */
 
-const SWIPE_TABS = ['home', 'library', 'search', 'settings'];
-const SWIPE_TITLES = { home: '', library: 'Mi lista', settings: 'Ajustes', search: 'Buscar' };
+const SWIPE_TABS = ['series', 'movies', 'discover', 'settings'];
+const SWIPE_TITLES = { series: 'Series', movies: 'Películas', discover: 'Descubrir', settings: 'Ajustes' };
 const SWIPE_EDGE = 28;
 const SWIPE_MS = 230;
 const tabCopies = {};
@@ -23,6 +23,7 @@ function rememberTab() {
   const copy = view.cloneNode(true);
   copy.removeAttribute('id');
   copy.removeAttribute('style');
+  $$('.grid > :nth-child(n+19), .poster-row > :nth-child(n+5), .next-list > :nth-child(n+11)', copy).forEach((node) => node.remove());
   $$('[id]', copy).forEach((node) => node.removeAttribute('id'));
   $$('img', copy).forEach((image, index) => {
     if (index < 24) image.loading = 'eager';
@@ -41,7 +42,7 @@ function rememberTab() {
 
   function targetFor(direction) {
     if (needsAuth()) return null;
-    if (state.view === 'detail') return direction < 0 ? state.lastTab || 'home' : null;
+    if (state.view === 'detail') return direction < 0 ? state.lastTab || 'series' : null;
     const index = SWIPE_TABS.indexOf(state.view);
     return index < 0 ? null : SWIPE_TABS[index + direction] || null;
   }
@@ -210,7 +211,7 @@ function rememberTab() {
   // Las entradas solo cuentan para el navegador si se crean al tocar la pantalla.
   function reserve() {
     if (needsAuth()) return;
-    const wanted = apple ? 6 : state.view === 'home' ? 0 : 1;
+    const wanted = apple ? 6 : state.view === 'series' ? 0 : 1;
     if (depth >= wanted) return;
     depth += 1;
     window.history.pushState({ reserva: depth }, '');

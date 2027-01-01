@@ -1,6 +1,6 @@
 'use strict';
 
-/* «Tus próximos capítulos» en Inicio.
+/* «Tus próximos capítulos», en Series.
    Por cada serie en estado «Viendo» busca en TMDB el capítulo que sigue al
    más avanzado que tengas visto. Primero salen los que ya puedes ver (las
    series que has visto más recientemente delante) y después los que están
@@ -94,12 +94,8 @@ async function findNextEpisode(candidate) {
   return null;
 }
 
-function nextEpisodesVisible() {
-  return state.homeFilter !== 'movie';
-}
-
 function nextEpisodesSectionHTML() {
-  if (!nextEpisodesVisible() || !watchingShows().length) return '';
+  if (!watchingShows().length) return '';
   return '<section class="row-section" id="next-episodes">' + nextEpisodesInnerHTML() + '</section>';
 }
 
@@ -196,6 +192,7 @@ async function markNextWatched(button) {
   button.classList.add('on');
   setEpisodeWatched(id, item.season, item.episode, true);
   toast('Visto: ' + item.title + ' T' + item.season + ' E' + item.episode);
+  paintCollection();
   await hydrateNextEpisodes();
   await writeBackNextToPlex(item);
 }
@@ -214,7 +211,7 @@ async function writeBackNextToPlex(item) {
   }
 }
 
-/* «Películas que quieres ver», con el filtro Películas de Inicio. */
+/* «Películas que quieres ver», en Películas. */
 
 const wantedMovies = { data: {}, run: 0 };
 const WANTED_DETAILS = 40; // de cuántas se piden foto, duración y estreno
@@ -226,20 +223,19 @@ function wantedEntries() {
 }
 
 function wantedMoviesSectionHTML() {
-  if (state.homeFilter !== 'movie') return '';
   return '<section class="row-section" id="wanted-movies">' + wantedMoviesInnerHTML() + '</section>';
 }
 
 function wantedCardHTML(entry) {
   const extra = wantedMovies.data[entry.id] || {};
-  const image = extra.backdrop || entry.poster;
+  const image = extra.backdrop || posterOf(entry) || extra.poster;
   const soon = extra.release ? airText(extra.release) : '';
   return '<div class="next-card' + (soon ? ' soon' : '') + '">' +
-    '<button class="poster-card" type="button" data-open-detail data-type="movie" data-id="' + esc(entry.id) + '">' +
+    '<button class="poster-card" type="button" data-open-detail data-type="movie" data-id="' + esc(entry.id) + '" data-year="' + esc(entry.year) + '">' +
       '<span class="poster-wrap">' +
         (image
           ? '<img src="' + esc(imgUrl(image, 'w500')) + '" alt="" loading="lazy">'
-          : '<span class="poster-placeholder" aria-hidden="true">🎬</span>') +
+          : '<span class="poster-placeholder" data-missing-poster="movie:' + esc(entry.id) + '" aria-hidden="true">🎬</span>') +
         plexBadgeHTML('movie', entry.id, entry.title, entry.year) +
       '</span>' +
       '<span class="next-text">' +
@@ -258,7 +254,7 @@ function wantedMoviesInnerHTML() {
   const entries = wantedEntries();
   return '<h2>Películas que quieres ver</h2>' + (entries.length
     ? '<div class="next-list">' + entries.map(wantedCardHTML).join('') + '</div>'
-    : '<p class="muted">Todavía no hay ninguna. Abre una película y márcala como «Quiero verla».</p>');
+    : '<p class="muted">Todavía no hay ninguna. Búscala en Descubrir y márcala como «Quiero verla».</p>');
 }
 
 function paintWantedMovies() {
@@ -281,7 +277,7 @@ async function hydrateWantedMovies() {
         const id = queue.shift().id;
         try {
           const data = await tmdbFetch('/movie/' + id);
-          wantedMovies.data[id] = { backdrop: data.backdrop_path || '', runtime: data.runtime || 0, release: data.release_date || '' };
+          wantedMovies.data[id] = { backdrop: data.backdrop_path || '', poster: data.poster_path || '', runtime: data.runtime || 0, release: data.release_date || '' };
         } catch (err) { /* se queda con el póster */ }
       }
     };
@@ -289,6 +285,7 @@ async function hydrateWantedMovies() {
     if (run !== wantedMovies.run) return;
     paintWantedMovies();
   }
+  hydratePosters();
   verifyPlexMovies();
 }
 
@@ -300,6 +297,7 @@ async function markWantedWatched(id) {
   saveLibrary(library);
   toast('Vista: ' + entry.title);
   paintWantedMovies();
+  paintCollection();
   const match = findPlexMatch('movie', id, entry.title, entry.year);
   if (match) await maybeWriteBackToPlex(match, match.item.ratingKey, true);
 }

@@ -107,7 +107,7 @@ async function startPlexLink() {
   } catch (err) { /* el servidor puede estar apagado: se reintenta solo */ }
   state.homeCache = null;
   if (state.view === 'settings') refreshPlexSettings();
-  else if (state.view === 'home' || state.view === 'library') render();
+  else if (state.view === 'series' || state.view === 'movies') render();
 }
 
 function plexRememberHTML(plex) {
