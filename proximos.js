@@ -681,6 +681,8 @@ function unlockBackgroundScroll() {
   setScrollY(calendarScrollY);
 }
 
+let calendarCloseTimer = null;
+
 async function openCalendar() {
   const overlay = $('#calendar-overlay');
   if (!overlay) return;
@@ -688,9 +690,33 @@ async function openCalendar() {
     const now = new Date();
     calendar.month = new Date(now.getFullYear(), now.getMonth(), 1);
   }
-  if (overlay.hidden) lockBackgroundScroll();
+  /* Si estaba bajando (cierre en curso), se cancela el cierre y la
+     hoja vuelve a subir desde donde esté, sin saltos. */
+  if (calendarCloseTimer) { clearTimeout(calendarCloseTimer); calendarCloseTimer = null; }
+  const wasClosing = overlay.classList.contains('cal-closing');
+  overlay.classList.remove('cal-closing');
+  if (overlay.hidden || wasClosing) lockBackgroundScroll();
+  const wasHidden = overlay.hidden;
   overlay.hidden = false;
   paintCalendar();
+  if (wasHidden) {
+    /* Forzar que el navegador pinte la hoja abajo del todo antes de
+       añadir cal-open: sin este reflow + doble frame, iOS puede
+       aplicar el estado final de golpe y no se ve el movimiento. */
+    overlay.classList.remove('cal-open');
+    void overlay.offsetHeight;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (!overlay.hidden && !overlay.classList.contains('cal-closing')) {
+        overlay.classList.add('cal-open');
+      }
+    }));
+  } else if (!overlay.classList.contains('cal-open')) {
+    requestAnimationFrame(() => {
+      if (!overlay.hidden && !overlay.classList.contains('cal-closing')) {
+        overlay.classList.add('cal-open');
+      }
+    });
+  }
   if (!calendar.loading) {
     calendar.loading = true;
     try {
@@ -707,8 +733,37 @@ async function openCalendar() {
 
 function closeCalendar() {
   const overlay = $('#calendar-overlay');
-  if (overlay) overlay.hidden = true;
+  if (!overlay || overlay.hidden || overlay.classList.contains('cal-closing')) {
+    unlockBackgroundScroll();
+    return;
+  }
+  /* Desbloquear y restaurar el scroll ya: si se abre una ficha o se
+     cambia de pestaña justo después, esa navegación manda sobre el
+     scroll y no debe pisarla el final de la animación. El fondo no
+     se puede tocar mientras tanto porque el overlay sigue cubriendo
+     la pantalla hasta que la hoja termina de bajar. */
   unlockBackgroundScroll();
+  overlay.classList.add('cal-closing');
+  overlay.classList.remove('cal-open'); // la hoja baja deslizándose
+  const reduced = window.matchMedia &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const finish = () => {
+    if (calendarCloseTimer) { clearTimeout(calendarCloseTimer); calendarCloseTimer = null; }
+    if (!overlay.classList.contains('cal-closing')) return; // reabierto
+    overlay.classList.remove('cal-closing');
+    overlay.hidden = true;
+  };
+  const sheet = $('#calendar-sheet');
+  if (sheet && !reduced) {
+    sheet.addEventListener('transitionend', function onEnd(event) {
+      if (event.propertyName !== 'transform') return;
+      sheet.removeEventListener('transitionend', onEnd);
+      finish();
+    });
+  }
+  /* Respaldo por si transitionend no llega (hoja repintada a mitad):
+     360 ms de animación + margen, y se oculta igualmente. */
+  calendarCloseTimer = setTimeout(finish, reduced ? 30 : 430);
 }
 
 document.addEventListener('DOMContentLoaded', () => {

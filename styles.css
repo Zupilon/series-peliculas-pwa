@@ -713,7 +713,9 @@ button.cast-card { padding: 0; border: 0; background: none; color: var(--text); 
 .auth-mode .calendar-button, .settings-mode .calendar-button { display: none; }
 .calendar-overlay {
   position: absolute; top: 0; left: 0; right: 0; bottom: 0;
-  z-index: 50; background: rgba(4, 7, 12, 0.72);
+  z-index: 50; background: rgba(4, 7, 12, 0);
+  /* El fondo se oscurece/aclara a la vez que la hoja sube/baja. */
+  transition: background-color 0.36s ease;
   display: flex; align-items: flex-end; justify-content: center;
   overscroll-behavior: contain;
   /* pan-y y no none: con none en el overlay, iOS se come el gesto
@@ -729,6 +731,23 @@ button.cast-card { padding: 0; border: 0; background: none; color: var(--text); 
   padding: 16px 16px calc(18px + env(safe-area-inset-bottom));
   overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
   touch-action: pan-y; /* el gesto horizontal lo gestiona el JS (cambiar de mes) */
+  /* Hoja tipo iOS: parte fuera de pantalla por abajo y sube hasta su
+     sitio al abrir (clase cal-open en el overlay); al cerrar se quita
+     la clase y baja deslizándose antes de ocultarse. 360 ms para que
+     el movimiento se vea de verdad, sin rebotes. El transform es de
+     la hoja; el carrusel de meses transforma la pista interior, así
+     que el arrastre lateral no se ve afectado. */
+  transform: translateY(105%);
+  transition: transform 0.36s cubic-bezier(0.32, 0.72, 0, 1);
+  will-change: transform;
+}
+.calendar-overlay.cal-open { background: rgba(4, 7, 12, 0.72); }
+.calendar-overlay.cal-open .calendar-sheet { transform: translateY(0); }
+/* Mientras baja, la hoja no admite toques; el overlay sigue cubriendo
+   la pantalla y bloqueando el fondo hasta que termina de bajar. */
+.calendar-overlay.cal-closing .calendar-sheet { pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  .calendar-overlay, .calendar-sheet { transition-duration: 0.01ms; }
 }
 /* Fondo bloqueado con el calendario abierto: SIN tocar overflow en
    html/body. Hacerlo (v35-v38) dejaba en iOS los elementos fixed
