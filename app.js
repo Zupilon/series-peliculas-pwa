@@ -1,14 +1,18 @@
 'use strict';
 
-/* Visto y No Visto v40
+/* Visto y No Visto v41
    PWA sin compilación: TMDB como catálogo y Plex como biblioteca propia.
    TMDB se consulta a través de la función central tmdb-proxy de Supabase,
    así nadie tiene que pegar su propio token. La lista y el progreso se
    sincronizan con la cuenta (cuenta.js), y el enlace con Plex también,
    cifrado (plex-cuenta.js). */
 
-const APP_VERSION = 'v40';
-const APP_VERSION_NUMBER = 40;
+const APP_VERSION = 'v41';
+const APP_VERSION_NUMBER = 41;
+
+/* El scroll vive en #view (carcasa v41), no en la ventana. */
+function getScrollY() { const v = document.getElementById('view'); return v ? v.scrollTop : 0; }
+function setScrollY(y) { const v = document.getElementById('view'); if (v) v.scrollTop = y; }
 
 // Sin zoom (pedido por Alvaro): bloquea el pellizco y el doble toque que
 // amplían en iOS, sin interferir con botones ni con el scroll.
@@ -1294,7 +1298,7 @@ function synopsisHTML(text, extraClass) {
 async function openDetail(type, id, wantedSeason) {
   rememberPlace();
   rememberTab();
-  $('#view').style.minHeight = '';
+  $('#view').style.paddingBottom = '';
   if (state.view === 'person') pushTrail();
   if (SWIPE_TABS.includes(state.view)) state.lastTab = state.view;
   state.view = 'detail';
@@ -1302,7 +1306,7 @@ async function openDetail(type, id, wantedSeason) {
   updateNav();
   const view = $('#view');
   view.innerHTML = loadingHTML('Cargando ficha…');
-  window.scrollTo({ top: 0 });
+  setScrollY(0);
   try {
     const basePath = '/' + type + '/' + id;
     const requests = [
@@ -2251,7 +2255,7 @@ function goTo(viewName, back) {
 function render() {
   updateNav();
   const view = $('#view');
-  view.style.minHeight = '';
+  view.style.paddingBottom = '';
   const locked = needsAuth();
   document.body.classList.toggle('auth-mode', locked);
   if (locked) {
@@ -2403,11 +2407,11 @@ document.addEventListener('click', (event) => {
     const hide = hideButton.dataset.plexHide === '1';
     setPlexHidden(state.detail.type, state.detail.id, hide);
     toast(hide ? 'Etiqueta de Plex quitada.' : 'La etiqueta vuelve a aparecer.');
-    const top = window.scrollY;
+    const top = getScrollY();
     renderDetail();
     if (state.detail.type === 'tv') renderSeasonEpisodes();
     else loadPlexMovieFile();
-    window.scrollTo(0, top);
+    setScrollY(top);
     return;
   }
   const navButton = event.target.closest('[data-nav]');

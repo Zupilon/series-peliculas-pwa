@@ -26,10 +26,10 @@ async function openEpisode(id, season, number) {
   const wanted = { id: Number(id), season: Number(season), number: Number(number) };
   rememberPlace();
   rememberTab();
-  $('#view').style.minHeight = '';
+  $('#view').style.paddingBottom = '';
   if (state.view === 'detail') {
     wanted.from = 'detail';
-    wanted.scroll = window.scrollY;
+    wanted.scroll = getScrollY();
   } else if (state.view === 'episode' && state.episode) {
     wanted.from = state.episode.from;
     wanted.scroll = state.episode.scroll;
@@ -52,7 +52,7 @@ async function openEpisode(id, season, number) {
     if (state.episode !== wanted || state.view !== 'episode') return;
   }
   paintEpisode();
-  window.scrollTo({ top: 0 });
+  setScrollY(0);
 }
 
 function leaveEpisode() {
@@ -68,7 +68,7 @@ function leaveEpisode() {
   renderDetail();
   loadPlexDetailData();
   if (detail.season !== episode.season) loadSeason(episode.season);
-  window.scrollTo({ top: episode.scroll || 0 });
+  setScrollY(episode.scroll || 0);
 }
 
 // Qué capítulo va antes (-1) o después (1), también al cambiar de temporada.

@@ -89,17 +89,21 @@ function seenStart() {
   const next = box && box.childElementCount ? box.nextElementSibling : null;
   if (!next) return 0;
   const view = $('#view');
-  // Sin altura de sobra por debajo no se podría dejar arriba.
-  const top = next.getBoundingClientRect().top + window.scrollY - parseFloat(getComputedStyle(view).paddingTop) + 1;
-  view.style.minHeight = Math.ceil(top + window.innerHeight) + 'px';
+  // Sin altura de sobra por debajo no se podría dejar arriba. El hueco
+  // va como padding inferior del contenedor con scroll (carcasa v41):
+  // un min-height en #view empujaría la barra fuera de la pantalla.
+  const top = next.getBoundingClientRect().top - view.getBoundingClientRect().top + view.scrollTop - parseFloat(getComputedStyle(view).paddingTop) + 1;
+  view.style.paddingBottom = '';
+  const extra = Math.ceil(top + view.clientHeight) - view.scrollHeight;
+  if (extra > 0) view.style.paddingBottom = (36 + extra) + 'px';
   return Math.max(0, Math.round(top));
 }
 
 // Ejecuta un cambio sin que se mueva lo que se está mirando.
 function keepingPlace(change) {
-  const before = $('#seen') ? window.scrollY - seenStart() : null;
+  const before = $('#seen') ? getScrollY() - seenStart() : null;
   change();
-  window.scrollTo(0, Math.max(0, seenStart() + (before || 0)));
+  setScrollY(Math.max(0, seenStart() + (before || 0)));
 }
 
 function paintSeen() {
@@ -112,14 +116,14 @@ function paintSeen() {
 // Al entrar en un menú: al principio de lo pendiente, o donde se estaba si se vuelve de una ficha.
 function startTab(viewName, back) {
   const start = seenStart();
-  window.scrollTo(0, back && seenList.back && seenList.back.view === viewName ? Math.max(0, start + seenList.back.offset) : start);
+  setScrollY(back && seenList.back && seenList.back.view === viewName ? Math.max(0, start + seenList.back.offset) : start);
   seenList.back = null;
   watchSeen();
 }
 
 // La llaman las fichas antes de abrirse desde un menú.
 function rememberPlace() {
-  if (SWIPE_TABS.includes(state.view)) seenList.back = { view: state.view, offset: window.scrollY - seenStart() };
+  if (SWIPE_TABS.includes(state.view)) seenList.back = { view: state.view, offset: getScrollY() - seenStart() };
 }
 
 /* ---------------- Imágenes y nombres ---------------- */

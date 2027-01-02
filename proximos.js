@@ -491,7 +491,9 @@ let calendarLocked = false;
 function lockBackgroundScroll() {
   if (calendarLocked) return;
   calendarLocked = true;
-  calendarScrollY = window.scrollY || document.documentElement.scrollTop || 0;
+  calendarScrollY = getScrollY();
+  const view = $('#view');
+  if (view) view.style.overflow = 'hidden';
   document.documentElement.classList.add('cal-locked');
   document.body.classList.add('cal-locked');
 }
@@ -508,32 +510,12 @@ function unlockBackgroundScroll() {
   document.body.style.removeProperty('right');
   document.body.style.removeProperty('width');
   const view = $('#view');
-  if (view) view.style.removeProperty('transform');
+  if (view) { view.style.removeProperty('transform'); view.style.removeProperty('overflow'); }
   if (!calendarLocked) return;
   calendarLocked = false;
-  /* Restaurar siempre el punto exacto y forzar que iOS recolque los
-     fixed (barra y boton) en su sitio tras cerrar. */
-  window.scrollTo(0, calendarScrollY);
-  healFixedBars();
+  /* Restaurar siempre el punto exacto donde estaba el contenido. */
+  setScrollY(calendarScrollY);
 }
-
-/* Recoloca barra inferior y boton flotante si iOS los dejo desplazados:
-   fuerza reflow y repintado de ambos sin cambiar su aspecto. */
-function healFixedBars() {
-  const bars = [document.querySelector('.bottom-nav'), $('#calendar-button')];
-  bars.forEach((bar) => {
-    if (!bar) return;
-    bar.style.transform = 'translateZ(0)';
-    void bar.offsetHeight;
-  });
-  requestAnimationFrame(() => {
-    bars.forEach((bar) => { if (bar) bar.style.removeProperty('transform'); });
-  });
-}
-window.addEventListener('resize', healFixedBars);
-window.addEventListener('orientationchange', healFixedBars);
-window.addEventListener('pageshow', healFixedBars);
-if (window.visualViewport) window.visualViewport.addEventListener('resize', healFixedBars);
 
 async function openCalendar() {
   const overlay = $('#calendar-overlay');

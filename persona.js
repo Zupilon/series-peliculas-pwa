@@ -9,7 +9,7 @@ const people = {}; // personas ya pedidas, por id
 function pushTrail() {
   state.trail.push({
     view: state.view, detail: state.detail, episode: state.episode, person: state.person,
-    scroll: window.scrollY, html: $('#view').innerHTML
+    scroll: getScrollY(), html: $('#view').innerHTML
   });
   if (state.trail.length > 30) state.trail.shift();
 }
@@ -28,7 +28,7 @@ function goBack() {
     renderDetail();
     loadPlexDetailData();
   }
-  window.scrollTo({ top: last.scroll });
+  setScrollY(last.scroll);
 }
 
 async function openPerson(id) {
@@ -39,7 +39,7 @@ async function openPerson(id) {
   updateNav();
   if (!people[wanted]) {
     $('#view').innerHTML = loadingHTML('Cargando ficha…');
-    window.scrollTo({ top: 0 });
+    setScrollY(0);
     try {
       const data = await tmdbFetch('/person/' + wanted, { append_to_response: 'combined_credits,external_ids' });
       if (!data.biography) {
@@ -54,7 +54,7 @@ async function openPerson(id) {
     if (state.view !== 'person' || state.person !== wanted) return;
   }
   paintPerson();
-  window.scrollTo({ top: 0 });
+  setScrollY(0);
 }
 
 function personBackHTML() {
