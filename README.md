@@ -11,7 +11,7 @@ Diseño oscuro azulado casi negro con acento amarillo tipo Plex, pensado primero
 para iPhone y usable también en escritorio. Sin paso de compilación: HTML, CSS
 y JavaScript vanilla que cualquier alojamiento estático sirve tal cual.
 
-**Versión actual: v37** (visible en Ajustes).
+**Versión actual: v38** (visible en Ajustes).
 
 ## Funciones
 
@@ -23,7 +23,9 @@ y JavaScript vanilla que cualquier alojamiento estático sirve tal cual.
   próximos estrenos y mejor valoradas, con filtro por tipo y por categoría.
   En los destacados de la semana, el + guarda en «Quiero verla» y la papelera
   descarta el título para que no vuelva a salir en destacados; en ambos casos
-  desaparece al momento. Los descartados se sincronizan con la cuenta.
+  desaparece al momento y otra recomendación ocupa su lugar, manteniendo
+  siempre el mismo número de destacados arriba del todo. Los descartados se
+  sincronizan con la cuenta.
 - **Calendario de estrenos**: botón flotante que abre un calendario mensual
   con el próximo capítulo de las series de tu lista y el estreno de las
   películas que quieres ver (si hay pocas fechas, se completa con próximos

@@ -196,7 +196,10 @@ function categoryOptionsHTML() {
 
 function renderDiscover(view) {
   const types = [['all', 'Todo'], ['tv', 'Series'], ['movie', 'Películas']];
+  // Las recomendaciones van siempre arriba del todo de Descubrir,
+  // incluso por encima del buscador.
   view.innerHTML = '<h1 class="visually-hidden">Descubrir</h1>' +
+    '<div id="featured-slot"></div>' +
     '<label class="field search-field"><span class="visually-hidden">Buscar series y películas</span>' +
       '<input id="search-input" type="search" autocomplete="off" enterkeyhint="search" placeholder="Buscar series y películas" value="' + esc(state.searchQuery) + '"></label>' +
     '<div class="discover-filters">' +
@@ -253,8 +256,12 @@ function paintDiscover() {
   chip.innerHTML = category ? esc(category.name) + ' <span aria-hidden="true">✕</span>' : '';
   chip.setAttribute('aria-label', category ? 'Quitar el filtro ' + category.name : '');
   $('.filter-icon').classList.toggle('active', Boolean(category));
-  if (state.searchQuery.trim() || state.category) runSearch();
-  else paintCatalog();
+  if (state.searchQuery.trim() || state.category) {
+    // Buscando, las recomendaciones se apartan para ver los resultados.
+    const slot = $('#featured-slot');
+    if (slot) slot.innerHTML = '';
+    runSearch();
+  } else paintCatalog();
 }
 
 // Una página de resultados: por título, por categoría o por las dos cosas.
@@ -365,15 +372,18 @@ async function paintCatalog() {
     }
   }
   if (!current()) return;
+  const slot = $('#featured-slot');
+  if (slot) slot.innerHTML = featuredHTML(state.homeCache.trending);
   box.innerHTML = catalogHTML(state.homeCache, state.searchType);
   bindFeatured();
+  topUpFeaturedReserve();
   verifyPlexMovies();
 }
 
 function catalogHTML(data, type) {
   const trending = data.trending.filter((item) => type === 'all' || itemType(item) === type);
-  let html = featuredHTML(trending) +
-    rowHTML('Tendencias de la semana', trending);
+  // Los destacados no van aquí: se pintan arriba del todo, en #featured-slot.
+  let html = rowHTML('Tendencias de la semana', trending);
   if (type !== 'movie') {
     html += rowHTML('Series populares', data.tvPopular, 'tv') +
       rowHTML('Series en emisión', data.tvOnAir, 'tv') +
@@ -388,14 +398,52 @@ function catalogHTML(data, type) {
   return html + tmdbNoteHTML();
 }
 
-/* Destacados: lo más visto de la semana que aún no está en tu lista. */
+/* Destacados: lo más visto de la semana que aún no está en tu lista.
+   Siempre arriba en Descubrir y siempre el mismo número visible: al
+   eliminar una recomendación (papelera o +), otra ocupa su lugar desde
+   una reserva de candidatas; si la reserva se agota, se piden más
+   páginas de tendencias a TMDB. */
+
+const FEATURED_COUNT = 10;
+const featuredReserve = { page: 1, loading: false };
+
+function featuredEligible(item, shown) {
+  const type = itemType(item);
+  return Boolean(item.backdrop_path) &&
+    (state.searchType === 'all' || type === state.searchType) &&
+    !getLibraryEntry(type, item.id) && !isDismissed(type, item.id) &&
+    !(shown && shown.has(type + ':' + item.id));
+}
+
+function featuredCandidates(shown) {
+  return (state.homeCache ? state.homeCache.trending : [])
+    .filter((item) => featuredEligible(item, shown));
+}
 
 function featuredHTML(items) {
-  const fresh = items.filter((item) => item.backdrop_path && !getLibraryEntry(itemType(item), item.id) &&
-    !isDismissed(itemType(item), item.id)).slice(0, 10);
+  const fresh = items.filter((item) => featuredEligible(item)).slice(0, FEATURED_COUNT);
   if (!fresh.length) return '';
   return '<section class="row-section featured"><h2>Destacados de la semana</h2>' +
     '<div class="hero-row">' + fresh.map(heroHTML).join('') + '</div></section>';
+}
+
+// Si quedan pocas candidatas de reserva, se trae la siguiente página de
+// tendencias en segundo plano para que el relleno sea inmediato.
+async function topUpFeaturedReserve() {
+  if (!state.homeCache || featuredReserve.loading || featuredReserve.page >= 10) return;
+  const shown = new Set($$('.hero').map((card) => card.dataset.type + ':' + card.dataset.id));
+  if (featuredCandidates(shown).length >= 3) return;
+  featuredReserve.loading = true;
+  try {
+    const data = await tmdbFetch('/trending/all/week', { page: featuredReserve.page + 1 });
+    featuredReserve.page += 1;
+    const known = new Set(state.homeCache.trending.map((item) => itemType(item) + ':' + item.id));
+    (data.results || [])
+      .filter((item) => (item.media_type === 'tv' || item.media_type === 'movie') &&
+        !known.has(item.media_type + ':' + item.id))
+      .forEach((item) => state.homeCache.trending.push(item));
+  } catch (err) { /* sin reserva nueva: se rellena con lo que haya */ }
+  featuredReserve.loading = false;
 }
 
 function heroButtonHTML(saved) {
@@ -425,9 +473,42 @@ function heroHTML(item) {
 // Al pulsar el + o la papelera, el título desaparece de los destacados
 // en el momento. El + lo guarda en «Quiero verla»; la papelera lo descarta
 // y no vuelve a salir en destacados (también en tus otros aparatos).
+function bindHeroCard(card) {
+  const list = $('[data-hero-list]', card);
+  const trash = $('[data-hero-trash]', card);
+  if (list) list.addEventListener('click', (event) => featuredAction(event, false));
+  if (trash) trash.addEventListener('click', (event) => featuredAction(event, true));
+}
+
 function bindFeatured() {
-  $$('[data-hero-list]').forEach((button) => button.addEventListener('click', (event) => featuredAction(event, false)));
-  $$('[data-hero-trash]').forEach((button) => button.addEventListener('click', (event) => featuredAction(event, true)));
+  $$('.hero').forEach(bindHeroCard);
+}
+
+// Mete la siguiente candidata de la reserva en el hueco que queda libre,
+// para que siempre se vea el mismo número de recomendaciones.
+async function refillFeatured(row, index) {
+  if (!row || !row.isConnected) return;
+  const shown = new Set($$('.hero', row).map((card) => card.dataset.type + ':' + card.dataset.id));
+  let next = featuredCandidates(shown)[0];
+  if (!next) {
+    await topUpFeaturedReserve();
+    if (!row.isConnected) return;
+    next = featuredCandidates(shown)[0];
+  }
+  if (!next) {
+    if (!row.children.length) {
+      const section = row.closest('.featured');
+      if (section) section.remove();
+    }
+    return;
+  }
+  const holder = document.createElement('div');
+  holder.innerHTML = heroHTML(next);
+  const card = holder.firstElementChild;
+  const reference = row.children[Math.min(index, row.children.length)] || null;
+  row.insertBefore(card, reference);
+  bindHeroCard(card);
+  topUpFeaturedReserve();
 }
 
 function featuredAction(event, trash) {
@@ -443,12 +524,10 @@ function featuredAction(event, trash) {
     toast('Guardada en «Quiero verla»: ' + itemTitle(item));
   }
   const row = card.closest('.hero-row');
+  const index = row ? Array.from(row.children).indexOf(card) : 0;
   card.classList.add('hero-gone');
   setTimeout(() => {
     card.remove();
-    if (row && !row.children.length) {
-      const section = row.closest('.featured');
-      if (section) section.remove();
-    }
+    refillFeatured(row, index);
   }, 260);
 }
