@@ -48,6 +48,7 @@ const ALLOWED_PATHS: RegExp[] = [
   /^\/configuration$/,
   /^\/trending\/(all|tv|movie)\/(day|week)$/,
   /^\/(tv|movie)\/(popular|top_rated|on_the_air|airing_today|now_playing|upcoming)$/,
+  /^\/discover\/(movie|tv)$/,
   /^\/search\/(multi|tv|movie)$/,
   /^\/(tv|movie)\/\d+$/,
   /^\/(tv|movie)\/\d+\/(watch\/providers|videos|credits|recommendations|similar|external_ids)$/,
@@ -61,6 +62,12 @@ const ALLOWED_PARAMS = new Set([
   "include_adult",
   "append_to_response",
   "page",
+  // Discover por mes para los destacados del calendario.
+  "sort_by",
+  "primary_release_date.gte",
+  "primary_release_date.lte",
+  "first_air_date.gte",
+  "first_air_date.lte",
 ]);
 
 const ALLOWED_APPEND = new Set([
@@ -149,6 +156,10 @@ Deno.serve(async (req: Request) => {
     if (key === "page" && !/^\d{1,3}$/.test(value)) continue;
     if (key === "language" && !/^[a-z]{2}(-[A-Z]{2})?$/.test(value)) continue;
     if (key === "region" && !/^[A-Z]{2}$/.test(value)) continue;
+    if (key === "sort_by" && !/^[a-z_]+\.(asc|desc)$/.test(value)) continue;
+    if (key.endsWith(".gte") || key.endsWith(".lte")) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) continue;
+    }
     if (key === "include_adult") {
       tmdbUrl.searchParams.set(key, value === "true" ? "true" : "false");
       continue;

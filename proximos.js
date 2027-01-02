@@ -316,7 +316,9 @@ async function markWantedWatched(id) {
 const calendar = {
   month: null, events: null, loading: false,
   featured: (() => { try { return localStorage.getItem('sp_cal_destacados') === '1'; } catch (err) { return false; } })(),
-  featuredEvents: null, loadingFeatured: false
+  /* Destacados por mes: clave 'AAAA-MM' -> lista (o null cargando).
+     Así ir y volver entre meses no repite peticiones. */
+  featuredByMonth: {}
 };
 
 function calendarMonthKey(date) {
@@ -392,60 +394,74 @@ async function loadCalendarEvents() {
   return events;
 }
 
-/* Estrenos más destacados de TMDB: próximos estrenos de películas y
-   series nuevas/en emisión con fecha futura, ordenados por
-   popularidad. Se excluye lo que ya está en tu lista para no
-   duplicar. Solo se piden cuando el botón «Destacados» está activo. */
-async function loadFeaturedEvents() {
+/* Estrenos más destacados de TMDB de un mes concreto, por
+   popularidad: películas con estreno en ese mes y series nuevas con
+   primera emisión en ese mes (discover por rango de fechas). Antes
+   (v45) se pedían una sola vez los próximos estrenos/en emisión, que
+   solo cubren fechas cercanas, y al filtrar por mes solo salía
+   enero. Se excluye lo que ya está en tu lista para no duplicar.
+   Solo se piden cuando el botón «Destacados» está activo, y quedan
+   en caché por mes. Un mes sin fechas conocidas sale vacío. */
+async function loadFeaturedMonth(month) {
   const today = todayISO();
+  const key = calendarMonthKey(month);
+  const firstDay = key + '-01';
+  const lastDay = key + '-' + String(new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()).padStart(2, '0');
+  if (lastDay < today) return [];
+  const from = firstDay < today ? today : firstDay;
   const mine = new Set(Object.values(getLibrary())
     .filter((entry) => entry && entry.id)
     .map((entry) => entry.type + ':' + Number(entry.id)));
   const found = new Map();
   function add(item, type, date, detail) {
-    if (!item || !item.id || !date || date < today) return;
-    const key = type + ':' + Number(item.id);
-    if (mine.has(key)) return;
-    const prev = found.get(key);
-    if (prev && prev.date <= date) return;
-    found.set(key, {
+    if (!item || !item.id || !date || date < from || date > lastDay) return;
+    const itemKey = type + ':' + Number(item.id);
+    if (mine.has(itemKey) || found.has(itemKey)) return;
+    found.set(itemKey, {
       date: date, type: type, id: item.id, poster: item.poster_path || '',
       title: itemTitle(item), detail: detail, mine: false,
       popularity: item.popularity || 0
     });
   }
   const jobs = [
-    tmdbFetch('/movie/upcoming', { region: 'ES', page: 1 }).then((data) =>
+    tmdbFetch('/discover/movie', {
+      sort_by: 'popularity.desc', include_adult: 'false',
+      'primary_release_date.gte': from, 'primary_release_date.lte': lastDay, page: 1
+    }).then((data) =>
       (data.results || []).forEach((item) => add(item, 'movie', item.release_date, 'Destacado · Estreno'))),
-    tmdbFetch('/movie/upcoming', { region: 'ES', page: 2 }).then((data) =>
-      (data.results || []).forEach((item) => add(item, 'movie', item.release_date, 'Destacado · Estreno'))),
-    tmdbFetch('/tv/on_the_air', { page: 1 }).then((data) =>
-      (data.results || []).forEach((item) => add(item, 'tv', item.first_air_date, 'Destacado · Nueva serie'))),
-    tmdbFetch('/trending/all/week').then((data) =>
-      (data.results || []).forEach((item) => {
-        if (item.media_type === 'movie') add(item, 'movie', item.release_date, 'Destacado · Estreno');
-        else if (item.media_type === 'tv') add(item, 'tv', item.first_air_date, 'Destacado · Nueva serie');
-      }))
+    tmdbFetch('/discover/tv', {
+      sort_by: 'popularity.desc', include_adult: 'false',
+      'first_air_date.gte': from, 'first_air_date.lte': lastDay, page: 1
+    }).then((data) =>
+      (data.results || []).forEach((item) => add(item, 'tv', item.first_air_date, 'Destacado · Nueva serie')))
   ];
-  await Promise.all(jobs.map((job) => job.catch(() => null)));
+  const results = await Promise.all(jobs.map((job) => job.catch(() => null)));
+  if (results.every((result) => result === null)) throw new Error('sin destacados');
   return Array.from(found.values())
     .sort((a, b) => b.popularity - a.popularity)
-    .slice(0, 60)
+    .slice(0, 30)
     .sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
 }
 
-async function ensureFeaturedEvents() {
-  if (calendar.featuredEvents !== null || calendar.loadingFeatured) return;
-  calendar.loadingFeatured = true;
-  try {
-    calendar.featuredEvents = await loadFeaturedEvents();
-  } catch (err) {
-    calendar.featuredEvents = [];
-    toast('No se han podido cargar los destacados.');
-  }
-  calendar.loadingFeatured = false;
-  const overlay = $('#calendar-overlay');
-  if (overlay && !overlay.hidden && calendar.featured) paintCalendar();
+/* Pide los destacados del mes visible y sus vecinos (las tres
+   páginas del carrusel), solo los que no estén ya en caché. */
+function ensureFeaturedEvents() {
+  if (!calendar.featured || !calendar.month) return;
+  [-1, 0, 1].forEach((step) => {
+    const month = new Date(calendar.month.getFullYear(), calendar.month.getMonth() + step, 1);
+    const key = calendarMonthKey(month);
+    if (key in calendar.featuredByMonth) return;
+    calendar.featuredByMonth[key] = null;
+    loadFeaturedMonth(month).then((events) => {
+      calendar.featuredByMonth[key] = events;
+    }).catch(() => {
+      calendar.featuredByMonth[key] = [];
+      if (step === 0) toast('No se han podido cargar los destacados.');
+    }).then(() => {
+      const overlay = $('#calendar-overlay');
+      if (overlay && !overlay.hidden && calendar.featured) paintCalendar();
+    });
+  });
 }
 
 function calendarPageHTML(month) {
@@ -455,8 +471,8 @@ function calendarPageHTML(month) {
   const startOffset = (first.getDay() + 6) % 7; // lunes primero
   const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
   const key = calendarMonthKey(month);
-  const visible = (calendar.events || []).concat(
-    calendar.featured ? (calendar.featuredEvents || []) : []);
+  const featuredMonth = calendar.featured ? calendar.featuredByMonth[key] : null;
+  const visible = (calendar.events || []).concat(featuredMonth || []);
   const monthEvents = visible
     .filter((event) => event.date.slice(0, 7) === key)
     .sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
@@ -486,7 +502,7 @@ function calendarPageHTML(month) {
             : '<span class="cal-poster cal-poster-empty" aria-hidden="true">🎬</span>') +
           '<span class="cal-what"><strong>' + esc(event.title) + '</strong><small>' + esc(event.detail) + '</small></span>' +
         '</button>').join('')
-    : calendar.featured && calendar.featuredEvents === null
+    : calendar.featured && !featuredMonth
       ? '<p class="muted">Buscando los destacados de este mes…</p>'
       : '<p class="muted">Sin estrenos este mes' + (calendar.featured ? '.' : ' en tu lista.') + '</p>';
   return '<div class="cal-week" aria-hidden="true"><span>L</span><span>M</span><span>X</span><span>J</span><span>V</span><span>S</span><span>D</span></div>' +
@@ -513,9 +529,15 @@ function calendarHTML() {
       '<div class="cal-page" data-cal-page="0">' + calendarPageHTML(month) + '</div>' +
       '<div class="cal-page" data-cal-page="1">' + calendarPageHTML(next) + '</div>' +
     '</div></div>' +
-    '<button type="button" class="cal-featured-toggle' + (calendar.featured ? ' on' : '') + '"' +
-      ' data-cal-featured aria-pressed="' + (calendar.featured ? 'true' : 'false') + '"' +
-      ' aria-label="Mostrar también los estrenos más destacados">★ Destacados</button>';
+    /* Fila inferior flotante: cerrar junto a Destacados, al alcance
+       del pulgar (la X de arriba se queda también). */
+    '<div class="cal-actions">' +
+      '<button type="button" class="cal-close-bottom" data-cal-close' +
+        ' aria-label="Cerrar el calendario">✕ Cerrar</button>' +
+      '<button type="button" class="cal-featured-toggle' + (calendar.featured ? ' on' : '') + '"' +
+        ' data-cal-featured aria-pressed="' + (calendar.featured ? 'true' : 'false') + '"' +
+        ' aria-label="Mostrar también los estrenos más destacados">★ Destacados</button>' +
+    '</div>';
 }
 
 /* Estado del carrusel: arrastre en vivo y animación de asentamiento. */
@@ -591,7 +613,11 @@ function paintCalendar() {
   box.innerHTML = calendar.events === null
     ? '<div class="cal-head"><h2>Calendario de estrenos</h2>' +
       '<button type="button" data-cal-close aria-label="Cerrar el calendario">✕</button></div>' +
-      loadingHTML('Buscando las fechas de tu lista…')
+      loadingHTML('Buscando las fechas de tu lista…') +
+      '<div class="cal-actions">' +
+        '<button type="button" class="cal-close-bottom" data-cal-close' +
+          ' aria-label="Cerrar el calendario">✕ Cerrar</button>' +
+      '</div>'
     : calendarHTML();
   $$('[data-cal-step]', box).forEach((button) => button.addEventListener('click', () => {
     stepCalendarMonth(Number(button.dataset.calStep));
@@ -608,6 +634,7 @@ function paintCalendar() {
     if (button.dataset.type === 'tv') openEpisode(button.dataset.id, button.dataset.season, button.dataset.episode);
     else openDetail('movie', button.dataset.id);
   }));
+  if (calendar.featured && calendar.events !== null) ensureFeaturedEvents();
   calResetTrack();
   /* Con las fuentes/imágenes ya asentadas, reajustar la altura visible. */
   requestAnimationFrame(() => { if (!calDragging && !calAnimating) calResetTrack(); });
