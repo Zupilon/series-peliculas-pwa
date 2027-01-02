@@ -24,7 +24,9 @@ async function episodeList(id, season) {
 
 async function openEpisode(id, season, number) {
   const wanted = { id: Number(id), season: Number(season), number: Number(number) };
+  rememberPlace();
   rememberTab();
+  $('#view').style.minHeight = '';
   if (state.view === 'detail') {
     wanted.from = 'detail';
     wanted.scroll = window.scrollY;
@@ -58,7 +60,7 @@ function leaveEpisode() {
   const detail = state.detail;
   state.episode = null;
   if (!episode || episode.from !== 'detail' || !detail || !detail.data || detail.id !== episode.id) {
-    goTo(state.lastTab || 'series');
+    goTo(state.lastTab || 'series', true);
     return;
   }
   state.view = 'detail';

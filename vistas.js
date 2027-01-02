@@ -11,22 +11,28 @@ const collection = {
 /* ---------------- Series y Películas ---------------- */
 
 function renderSeries(view) {
-  view.innerHTML = '<h1 class="visually-hidden">Series</h1>' +
-    nextEpisodesSectionHTML() +
-    continueWatchingHTML('tv') +
-    '<section class="row-section" id="collection" data-type="tv"></section>' + tmdbNoteHTML();
-  paintCollection();
+  keepingPlace(() => {
+    view.innerHTML = '<h1 class="visually-hidden">Series</h1>' + seenSectionHTML('tv') +
+      nextEpisodesSectionHTML() +
+      continueWatchingHTML('tv') +
+      '<section class="row-section" id="collection" data-type="tv"></section>' + tmdbNoteHTML();
+    paintCollection();
+  });
+  watchSeen();
   hydrateNextEpisodes();
   hydrateContinueWatching();
   verifyPlexMovies();
 }
 
 function renderMovies(view) {
-  view.innerHTML = '<h1 class="visually-hidden">Películas</h1>' +
-    wantedMoviesSectionHTML() +
-    continueWatchingHTML('movie') +
-    '<section class="row-section" id="collection" data-type="movie"></section>' + tmdbNoteHTML();
-  paintCollection();
+  keepingPlace(() => {
+    view.innerHTML = '<h1 class="visually-hidden">Películas</h1>' + seenSectionHTML('movie') +
+      wantedMoviesSectionHTML() +
+      continueWatchingHTML('movie') +
+      '<section class="row-section" id="collection" data-type="movie"></section>' + tmdbNoteHTML();
+    paintCollection();
+  });
+  watchSeen();
   hydrateWantedMovies();
   hydrateContinueWatching();
   verifyPlexMovies();

@@ -192,6 +192,7 @@ async function markNextWatched(button) {
   button.classList.add('on');
   setEpisodeWatched(id, item.season, item.episode, true);
   toast('Visto: ' + item.title + ' T' + item.season + ' E' + item.episode);
+  paintSeen();
   paintCollection();
   await hydrateNextEpisodes();
   await writeBackNextToPlex(item);
@@ -293,10 +294,11 @@ async function markWantedWatched(id) {
   const entry = getLibraryEntry('movie', id);
   if (!entry) return;
   const library = getLibrary();
-  library[libraryKey('movie', id)] = Object.assign({}, entry, { status: 'watched', updatedAt: Date.now() });
+  library[libraryKey('movie', id)] = Object.assign({}, entry, { status: 'watched', watchedAt: Date.now(), updatedAt: Date.now() });
   saveLibrary(library);
   toast('Vista: ' + entry.title);
   paintWantedMovies();
+  paintSeen();
   paintCollection();
   const match = findPlexMatch('movie', id, entry.title, entry.year);
   if (match) await maybeWriteBackToPlex(match, match.item.ratingKey, true);

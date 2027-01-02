@@ -1,14 +1,14 @@
 'use strict';
 
-/* Visto y No Visto v31
+/* Visto y No Visto v32
    PWA sin compilación: TMDB como catálogo y Plex como biblioteca propia.
    TMDB se consulta a través de la función central tmdb-proxy de Supabase,
    así nadie tiene que pegar su propio token. La lista y el progreso se
    sincronizan con la cuenta (cuenta.js), y el enlace con Plex también,
    cifrado (plex-cuenta.js). */
 
-const APP_VERSION = 'v31';
-const APP_VERSION_NUMBER = 31;
+const APP_VERSION = 'v32';
+const APP_VERSION_NUMBER = 32;
 
 // Sin zoom (pedido por Alvaro): bloquea el pellizco y el doble toque que
 // amplían en iOS, sin interferir con botones ni con el scroll.
@@ -225,6 +225,7 @@ function upsertLibraryEntry(type, item, changes) {
   const library = getLibrary();
   const key = libraryKey(type, item.id);
   const previous = library[key] || {};
+  if (changes && changes.status === 'watched' && previous.status !== 'watched') changes = Object.assign({ watchedAt: Date.now() }, changes);
   library[key] = Object.assign({}, previous, {
     type: type,
     id: item.id,
@@ -903,7 +904,7 @@ async function importPlexWatched(cache, onProgress) {
         status: 'watched',
         favorite: Boolean(previous.favorite),
         addedAt: previous.addedAt || Date.now(),
-        updatedAt: Date.now()
+        updatedAt: previous.status === 'watched' ? previous.updatedAt || Date.now() : Date.now()
       });
     }
     if (item.type === 'tv' && item.viewedLeafCount > 0) {
@@ -919,7 +920,7 @@ async function importPlexWatched(cache, onProgress) {
         status: previous.status === 'watched' || finished ? 'watched' : 'watching',
         favorite: Boolean(previous.favorite),
         addedAt: previous.addedAt || Date.now(),
-        updatedAt: Date.now()
+        updatedAt: previous.status === (previous.status === 'watched' || finished ? 'watched' : 'watching') ? previous.updatedAt || Date.now() : Date.now()
       });
     }
   });
@@ -1017,12 +1018,16 @@ function plexHasEpisode(tmdbId, title, year, season, episode) {
 }
 
 // «Visto el 3 dic 2026»: la fecha de Plex si la tiene; si no, la de cuando se marcó en la app.
+function plexSeenDates(tmdbId, title, year) {
+  const match = readShared(LS.plex, {}).server ? findPlexMatch('tv', tmdbId, title, year) : null;
+  const known = match && !match.approximate ? readShared(LS.plexEpisodes, {})[match.item.ratingKey] : null;
+  return (known && known.seen) || {};
+}
+
 function episodeSeenText(tmdbId, title, year, season, episode) {
   if (!isEpisodeWatched(tmdbId, season, episode)) return '';
   const key = episodeKey(season, episode);
-  const match = readShared(LS.plex, {}).server ? findPlexMatch('tv', tmdbId, title, year) : null;
-  const known = match && !match.approximate ? readShared(LS.plexEpisodes, {})[match.item.ratingKey] : null;
-  const fromPlex = known && known.seen && known.seen[key];
+  const fromPlex = plexSeenDates(tmdbId, title, year)[key];
   const time = fromPlex ? fromPlex * 1000 : Number((readShared(LS.watched, {})[libraryKey('tv', tmdbId)] || {})[key]);
   if (!(time > 1e11)) return 'Visto';
   return 'Visto el ' + new Date(time).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -1257,7 +1262,9 @@ async function hydrateContinueWatching() {
 /* ---------------- Ficha de serie / película ---------------- */
 
 async function openDetail(type, id, wantedSeason) {
+  rememberPlace();
   rememberTab();
+  $('#view').style.minHeight = '';
   if (state.view === 'person') pushTrail();
   if (SWIPE_TABS.includes(state.view)) state.lastTab = state.view;
   state.view = 'detail';
@@ -2246,20 +2253,23 @@ function updateNav() {
   });
 }
 
-function goTo(viewName) {
+function goTo(viewName, back) {
   rememberTab();
+  if (!back) seenList.limit = SEEN_PAGE;
+  if (viewName !== state.view) $('#view').innerHTML = ''; // no hereda la posición de otro menú
   state.view = viewName;
   state.detail = null;
   state.episode = null;
   state.person = null;
   state.trail = [];
   render();
-  window.scrollTo({ top: 0 });
+  startTab(viewName, back);
 }
 
 function render() {
   updateNav();
   const view = $('#view');
+  view.style.minHeight = '';
   const locked = needsAuth();
   document.body.classList.toggle('auth-mode', locked);
   if (locked) {

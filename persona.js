@@ -16,7 +16,7 @@ function pushTrail() {
 
 function goBack() {
   const last = state.trail.pop();
-  if (!last) { goTo(state.lastTab || 'series'); return; }
+  if (!last) { goTo(state.lastTab || 'series', true); return; }
   state.view = last.view;
   state.detail = last.detail;
   state.episode = last.episode;

@@ -22,6 +22,8 @@ function rememberTab() {
   const copy = view.cloneNode(true);
   copy.removeAttribute('id');
   copy.removeAttribute('style');
+  const seen = $('.seen-section', copy); // los menús se abren siempre después de lo visto
+  if (seen) seen.remove();
   $$('.grid > :nth-child(n+19), .poster-row > :nth-child(n+5), .next-list > :nth-child(n+11)', copy).forEach((node) => node.remove());
   $$('[id]', copy).forEach((node) => node.removeAttribute('id'));
   $$('img', copy).forEach((image, index) => {
