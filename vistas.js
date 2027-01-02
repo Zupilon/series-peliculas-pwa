@@ -196,10 +196,10 @@ function categoryOptionsHTML() {
 
 function renderDiscover(view) {
   const types = [['all', 'Todo'], ['tv', 'Series'], ['movie', 'Películas']];
-  // Las recomendaciones van siempre arriba del todo de Descubrir,
-  // incluso por encima del buscador.
+  // Orden de Descubrir: barra de buscar arriba del todo, los botones
+  // (categoría y Todo/Series/Películas) debajo de ella y después las
+  // recomendaciones.
   view.innerHTML = '<h1 class="visually-hidden">Descubrir</h1>' +
-    '<div id="featured-slot"></div>' +
     '<label class="field search-field"><span class="visually-hidden">Buscar series y películas</span>' +
       '<input id="search-input" type="search" autocomplete="off" enterkeyhint="search" placeholder="Buscar series y películas" value="' + esc(state.searchQuery) + '"></label>' +
     '<div class="discover-filters">' +
@@ -210,6 +210,7 @@ function renderDiscover(view) {
       types.map((type) => '<button type="button" data-search-type="' + type[0] + '" aria-pressed="' + (state.searchType === type[0]) + '" class="' +
         (state.searchType === type[0] ? 'active' : '') + '">' + type[1] + '</button>').join('') +
     '</div></div>' +
+    '<div id="featured-slot"></div>' +
     '<button type="button" class="category-chip" id="category-clear" hidden></button>' +
     '<div id="discover-body"></div>';
 
@@ -382,7 +383,7 @@ async function paintCatalog() {
 
 function catalogHTML(data, type) {
   const trending = data.trending.filter((item) => type === 'all' || itemType(item) === type);
-  // Los destacados no van aquí: se pintan arriba del todo, en #featured-slot.
+  // Los destacados no van aquí: se pintan en #featured-slot, tras el buscador y los botones.
   let html = rowHTML('Tendencias de la semana', trending);
   if (type !== 'movie') {
     html += rowHTML('Series populares', data.tvPopular, 'tv') +
@@ -399,7 +400,7 @@ function catalogHTML(data, type) {
 }
 
 /* Destacados: lo más visto de la semana que aún no está en tu lista.
-   Siempre arriba en Descubrir y siempre el mismo número visible: al
+   Tras el buscador y los botones en Descubrir, siempre el mismo número visible: al
    eliminar una recomendación (papelera o +), otra ocupa su lugar desde
    una reserva de candidatas; si la reserva se agota, se piden más
    páginas de tendencias a TMDB. */
