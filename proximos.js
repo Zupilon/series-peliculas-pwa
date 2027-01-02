@@ -398,11 +398,9 @@ async function loadCalendarEvents() {
   return events;
 }
 
-function calendarHTML() {
-  const month = calendar.month;
+function calendarPageHTML(month) {
   const year = month.getFullYear();
   const monthIndex = month.getMonth();
-  const monthName = month.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
   const first = new Date(year, monthIndex, 1);
   const startOffset = (first.getDay() + 6) % 7; // lunes primero
   const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
@@ -435,31 +433,102 @@ function calendarHTML() {
           '<span class="cal-what"><strong>' + esc(event.title) + '</strong><small>' + esc(event.detail) + '</small></span>' +
         '</button>').join('')
     : '<p class="muted">Sin estrenos este mes en tu lista.</p>';
+  return '<div class="cal-week" aria-hidden="true"><span>L</span><span>M</span><span>X</span><span>J</span><span>V</span><span>S</span><span>D</span></div>' +
+    '<div class="cal-grid">' + cells + '</div>' +
+    '<div class="cal-list">' + list + '</div>';
+}
+
+function calendarHTML() {
+  const month = calendar.month;
+  const monthName = month.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
+  const prev = new Date(month.getFullYear(), month.getMonth() - 1, 1);
+  const next = new Date(month.getFullYear(), month.getMonth() + 1, 1);
+  /* Carrusel: mes anterior, actual y siguiente en una pista. Al
+     arrastrar, la pista sigue al dedo y el mes nuevo va entrando por
+     el lado mientras se arrastra, no solo al soltar. */
   return '<div class="cal-head">' +
       '<button type="button" data-cal-step="-1" aria-label="Mes anterior">‹</button>' +
       '<h2>' + esc(monthName.charAt(0).toUpperCase() + monthName.slice(1)) + '</h2>' +
       '<button type="button" data-cal-step="1" aria-label="Mes siguiente">›</button>' +
       '<button type="button" data-cal-close aria-label="Cerrar el calendario">✕</button>' +
     '</div>' +
-    '<div class="cal-week" aria-hidden="true"><span>L</span><span>M</span><span>X</span><span>J</span><span>V</span><span>S</span><span>D</span></div>' +
-    '<div class="cal-grid">' + cells + '</div>' +
-    '<div class="cal-list">' + list + '</div>';
+    '<div class="cal-viewport"><div class="cal-track">' +
+      '<div class="cal-page" data-cal-page="-1">' + calendarPageHTML(prev) + '</div>' +
+      '<div class="cal-page" data-cal-page="0">' + calendarPageHTML(month) + '</div>' +
+      '<div class="cal-page" data-cal-page="1">' + calendarPageHTML(next) + '</div>' +
+    '</div></div>';
+}
+
+/* Estado del carrusel: arrastre en vivo y animación de asentamiento. */
+let calAnimating = false;
+let calDragging = false;
+let calPaintPending = false;
+
+function calTrackParts() {
+  const sheet = $('#calendar-sheet');
+  if (!sheet) return null;
+  const viewport = sheet.querySelector('.cal-viewport');
+  const track = sheet.querySelector('.cal-track');
+  if (!viewport || !track) return null;
+  return {
+    sheet: sheet, viewport: viewport, track: track,
+    prev: track.querySelector('[data-cal-page="-1"]'),
+    current: track.querySelector('[data-cal-page="0"]'),
+    next: track.querySelector('[data-cal-page="1"]')
+  };
+}
+
+function calSetTrack(dx) {
+  const parts = calTrackParts();
+  if (!parts) return;
+  parts.track.style.transform = 'translateX(calc(-100% + ' + dx + 'px))';
+  /* La altura visible sigue al mes que entra: sin esto, un mes con
+     lista más larga quedaría recortado y uno más corto dejaría hueco. */
+  const width = parts.viewport.clientWidth || 1;
+  const progress = Math.min(1, Math.abs(dx) / width);
+  const target = dx < 0 ? parts.next : parts.prev;
+  const from = parts.current ? parts.current.offsetHeight : 0;
+  const to = target ? target.offsetHeight : from;
+  parts.viewport.style.height = Math.round(from + (to - from) * progress) + 'px';
+}
+
+function calResetTrack() {
+  const parts = calTrackParts();
+  if (!parts) return;
+  parts.track.style.transition = 'none';
+  parts.viewport.style.transition = 'none';
+  calSetTrack(0);
+}
+
+function calAnimateTo(step, done) {
+  const parts = calTrackParts();
+  if (!parts) { if (done) done(); return; }
+  calAnimating = true;
+  const width = parts.viewport.clientWidth || 0;
+  parts.track.style.transition = 'transform 0.28s ease';
+  parts.viewport.style.transition = 'height 0.28s ease';
+  calSetTrack(step === 0 ? 0 : -step * width);
+  setTimeout(() => {
+    calAnimating = false;
+    if (done) done();
+  }, 300);
 }
 
 function stepCalendarMonth(step) {
-  calendar.month = new Date(calendar.month.getFullYear(), calendar.month.getMonth() + step, 1);
-  paintCalendar();
-  const box = $('#calendar-sheet');
-  if (!box) return;
-  const cls = step > 0 ? 'cal-in-next' : 'cal-in-prev';
-  box.classList.remove('cal-in-next', 'cal-in-prev');
-  void box.offsetWidth; // reinicia la animación
-  box.classList.add(cls);
+  if (calAnimating || calDragging) return;
+  const finish = () => {
+    calendar.month = new Date(calendar.month.getFullYear(), calendar.month.getMonth() + step, 1);
+    paintCalendar();
+  };
+  if (calendar.events === null || !calTrackParts()) { finish(); return; }
+  calAnimateTo(step, finish);
 }
 
 function paintCalendar() {
   const box = $('#calendar-sheet');
   if (!box) return;
+  if (calDragging || calAnimating) { calPaintPending = true; return; }
+  calPaintPending = false;
   box.innerHTML = calendar.events === null
     ? '<div class="cal-head"><h2>Calendario de estrenos</h2>' +
       '<button type="button" data-cal-close aria-label="Cerrar el calendario">✕</button></div>' +
@@ -474,6 +543,9 @@ function paintCalendar() {
     if (button.dataset.type === 'tv') openEpisode(button.dataset.id, button.dataset.season, button.dataset.episode);
     else openDetail('movie', button.dataset.id);
   }));
+  calResetTrack();
+  /* Con las fuentes/imágenes ya asentadas, reajustar la altura visible. */
+  requestAnimationFrame(() => { if (!calDragging && !calAnimating) calResetTrack(); });
 }
 
 /* Con el calendario abierto, el fondo no se desplaza. Ni fijar el body
@@ -562,30 +634,58 @@ document.addEventListener('DOMContentLoaded', () => {
     navButton.addEventListener('click', closeCalendar);
   });
 
-  /* Arrastrar con el dedo hacia los lados cambia de mes, como en iOS:
-     izquierda = mes siguiente, derecha = anterior. Solo cuenta si el
-     gesto es claramente horizontal; el vertical sigue siendo el scroll
-     interno de la hoja, y tras cambiar de mes no se dispara el clic. */
-  const sheet = $('#calendar-sheet');
-  if (!sheet) return;
+  /* Arrastrar con el dedo hacia los lados cambia de mes en vivo, como
+     un carrusel: el mes actual sigue al dedo y el nuevo (siguiente si
+     arrastra a la izquierda, anterior si a la derecha) va entrando
+     por el lado mientras se arrastra. Al soltar, si el arrastre pasa
+     de un tercio del ancho o lleva velocidad suficiente, completa la
+     transición; si no, vuelve suavemente al mes actual. Solo se
+     captura el gesto cuando es claramente horizontal; el vertical
+     sigue siendo el scroll interno de la hoja, y tras arrastrar no
+     se dispara el clic del día o la fila de debajo. */
   let startX = 0;
   let startY = 0;
-  let startAt = 0;
+  let lastX = 0;
+  let lastAt = 0;
+  let velocity = 0; // px/ms, con signo
   let horizontal = false;
   let suppressClickUntil = 0;
   sheet.addEventListener('touchstart', (event) => {
+    if (calAnimating) return;
     const touch = event.changedTouches[0];
     startX = touch.clientX;
     startY = touch.clientY;
-    startAt = Date.now();
+    lastX = touch.clientX;
+    lastAt = Date.now();
+    velocity = 0;
     horizontal = false;
   }, { passive: true });
   sheet.addEventListener('touchmove', (event) => {
+    if (calAnimating) return;
     const touch = event.changedTouches[0];
     const dx = touch.clientX - startX;
     const dy = touch.clientY - startY;
-    if (!horizontal && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.5) horizontal = true;
-    if (horizontal) { event.preventDefault(); return; } // que no arrastre el scroll ni el fondo
+    if (!horizontal && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.5 &&
+        calendar.events !== null && calTrackParts()) {
+      horizontal = true;
+      calDragging = true;
+      const parts = calTrackParts();
+      parts.track.style.transition = 'none';
+      parts.viewport.style.transition = 'none';
+    }
+    if (horizontal) {
+      event.preventDefault(); // que no arrastre el scroll ni el fondo
+      const now = Date.now();
+      if (now > lastAt) {
+        const instant = (touch.clientX - lastX) / (now - lastAt);
+        velocity = velocity * 0.7 + instant * 0.3;
+      }
+      lastX = touch.clientX;
+      lastAt = now;
+      const width = sheet.clientWidth || 1;
+      calSetTrack(Math.max(-width, Math.min(width, dx)));
+      return;
+    }
     /* En los extremos de la hoja, el gesto vertical no debe encadenarse
        al fondo: si la hoja ya no puede desplazar en ese sentido, se frena. */
     const sheetEl = event.currentTarget;
@@ -593,17 +693,27 @@ document.addEventListener('DOMContentLoaded', () => {
     const atBottom = sheetEl.scrollTop + sheetEl.clientHeight >= sheetEl.scrollHeight - 1;
     if ((atTop && dy > 0) || (atBottom && dy < 0)) event.preventDefault();
   }, { passive: false });
-  sheet.addEventListener('touchend', (event) => {
+  function endDrag(event, cancelled) {
+    if (!horizontal) return;
+    horizontal = false;
+    calDragging = false;
+    suppressClickUntil = Date.now() + 400;
     const touch = event.changedTouches[0];
     const dx = touch.clientX - startX;
-    const dy = touch.clientY - startY;
-    if (horizontal && Math.abs(dx) >= 50 && Math.abs(dx) > Math.abs(dy) * 1.5 &&
-        Date.now() - startAt < 800 && calendar.events !== null) {
-      suppressClickUntil = Date.now() + 400;
-      stepCalendarMonth(dx < 0 ? 1 : -1);
+    const width = sheet.clientWidth || 1;
+    const step = dx < 0 ? 1 : -1;
+    const fastEnough = Math.abs(dx) > 40 && velocity * step < -0.45;
+    if (!cancelled && (Math.abs(dx) > width / 3 || fastEnough)) {
+      calAnimateTo(step, () => {
+        calendar.month = new Date(calendar.month.getFullYear(), calendar.month.getMonth() + step, 1);
+        paintCalendar();
+      });
+    } else {
+      calAnimateTo(0, () => { if (calPaintPending) paintCalendar(); else calResetTrack(); });
     }
-    horizontal = false;
-  }, { passive: true });
+  }
+  sheet.addEventListener('touchend', (event) => endDrag(event, false), { passive: true });
+  sheet.addEventListener('touchcancel', (event) => endDrag(event, true), { passive: true });
   sheet.addEventListener('click', (event) => {
     if (Date.now() < suppressClickUntil) {
       event.preventDefault();

@@ -732,11 +732,12 @@ button.cast-card { padding: 0; border: 0; background: none; color: var(--text); 
    fijar el body en la v34. El bloqueo lo hacen el overlay a pantalla
    completa con touch-action:none, la hoja con overscroll-behavior:
    contain y el JS frenando el touchmove que arrastraria el fondo. */
-/* Entrada del mes al cambiar con flechas o arrastrando el dedo. */
-@keyframes cal-in-next { from { opacity: 0.3; transform: translateX(28px); } to { opacity: 1; transform: none; } }
-@keyframes cal-in-prev { from { opacity: 0.3; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
-.calendar-sheet.cal-in-next .cal-grid, .calendar-sheet.cal-in-next .cal-list { animation: cal-in-next 0.22s ease; }
-.calendar-sheet.cal-in-prev .cal-grid, .calendar-sheet.cal-in-prev .cal-list { animation: cal-in-prev 0.22s ease; }
+/* Carrusel de meses: anterior, actual y siguiente en una pista que
+   sigue al dedo; el mes nuevo entra por el lado mientras se arrastra.
+   La altura visible la fija el JS según el mes que se ve. */
+.cal-viewport { overflow: hidden; }
+.cal-track { display: flex; align-items: flex-start; will-change: transform; }
+.cal-page { flex: 0 0 100%; min-width: 0; }
 .cal-head { display: flex; align-items: center; gap: 8px; }
 .cal-head h2 { flex: 1; margin: 0; font-size: 1.15rem; text-align: center; }
 .cal-head button {

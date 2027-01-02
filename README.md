@@ -11,7 +11,7 @@ Diseño oscuro azulado casi negro con acento amarillo tipo Plex, pensado primero
 para iPhone y usable también en escritorio. Sin paso de compilación: HTML, CSS
 y JavaScript vanilla que cualquier alojamiento estático sirve tal cual.
 
-**Versión actual: v41** (visible en Ajustes).
+**Versión actual: v42** (visible en Ajustes).
 
 ## Funciones
 
@@ -32,7 +32,8 @@ y JavaScript vanilla que cualquier alojamiento estático sirve tal cual.
   con el próximo capítulo de las series de tu lista y el estreno de las
   películas que quieres ver (si hay pocas fechas, se completa con próximos
   estrenos de TMDB marcados como tales). Cada estreno lleva su cartel pequeño,
-  se cambia de mes con las flechas o arrastrando el dedo hacia los lados, y
+  se cambia de mes con las flechas o arrastrando el dedo hacia los lados
+  (el mes nuevo va entrando mientras se arrastra, como un carrusel), y
   con el calendario abierto el fondo queda bloqueado.
 - **Ficha de serie**: sinopsis recogida con flechita para desplegarla, géneros, estado, cadena, fechas, próximo y
   último episodio, reparto, tráiler de YouTube, recomendaciones, dónde verla
