@@ -476,13 +476,15 @@ function paintCalendar() {
   }));
 }
 
-/* Con el calendario abierto, el fondo no se desplaza. Nada de fijar el
-   body con position:fixed (v34): en iOS los elementos fixed hijos —la
-   barra inferior y el botón flotante— se anclaban al body desplazado y
-   aparecían a mitad de pantalla al cerrar. En su lugar: overflow hidden
-   en html/body, el overlay con touch-action:none y la hoja con
-   overscroll-behavior:contain, así el gesto solo desplaza la hoja y los
-   fixed no se mueven de su sitio. */
+/* Con el calendario abierto, el fondo no se desplaza. Ni fijar el body
+   con position:fixed (v34) ni overflow:hidden en html/body (v35-v38):
+   ambas cosas dejaban en iOS los elementos fixed (barra inferior y
+   boton flotante) anclados a un viewport desplazado, a mitad de
+   pantalla al cerrar. El bloqueo es solo de gestos: el overlay cubre
+   toda la pantalla con touch-action:none, la hoja desplaza su propio
+   contenido con overscroll-behavior:contain y el touchmove que
+   arrastraria el fondo se frena en el manejador de la hoja. La clase
+   cal-locked queda solo como senal para deslizar.js. */
 let calendarScrollY = 0;
 let calendarLocked = false;
 
@@ -509,10 +511,29 @@ function unlockBackgroundScroll() {
   if (view) view.style.removeProperty('transform');
   if (!calendarLocked) return;
   calendarLocked = false;
-  if (Math.abs((window.scrollY || 0) - calendarScrollY) > 1) {
-    window.scrollTo(0, calendarScrollY);
-  }
+  /* Restaurar siempre el punto exacto y forzar que iOS recolque los
+     fixed (barra y boton) en su sitio tras cerrar. */
+  window.scrollTo(0, calendarScrollY);
+  healFixedBars();
 }
+
+/* Recoloca barra inferior y boton flotante si iOS los dejo desplazados:
+   fuerza reflow y repintado de ambos sin cambiar su aspecto. */
+function healFixedBars() {
+  const bars = [document.querySelector('.bottom-nav'), $('#calendar-button')];
+  bars.forEach((bar) => {
+    if (!bar) return;
+    bar.style.transform = 'translateZ(0)';
+    void bar.offsetHeight;
+  });
+  requestAnimationFrame(() => {
+    bars.forEach((bar) => { if (bar) bar.style.removeProperty('transform'); });
+  });
+}
+window.addEventListener('resize', healFixedBars);
+window.addEventListener('orientationchange', healFixedBars);
+window.addEventListener('pageshow', healFixedBars);
+if (window.visualViewport) window.visualViewport.addEventListener('resize', healFixedBars);
 
 async function openCalendar() {
   const overlay = $('#calendar-overlay');
@@ -548,6 +569,11 @@ document.addEventListener('DOMContentLoaded', () => {
   if (button) button.addEventListener('click', openCalendar);
   const overlay = $('#calendar-overlay');
   if (overlay) overlay.addEventListener('click', (event) => { if (event.target === overlay) closeCalendar(); });
+  /* Tocar fuera de la hoja no desplaza el fondo ni en vertical ni en
+     horizontal: el overlay se come el gesto. */
+  if (overlay) overlay.addEventListener('touchmove', (event) => {
+    if (!event.target.closest || !event.target.closest('#calendar-sheet')) event.preventDefault();
+  }, { passive: false });
   /* Cambiar de pestaña con el calendario abierto también lo cierra y
      desbloquea el fondo, por si la barra quedara alcanzable. */
   $$('.bottom-nav [data-nav]').forEach((navButton) => {
@@ -577,7 +603,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const dx = touch.clientX - startX;
     const dy = touch.clientY - startY;
     if (!horizontal && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.5) horizontal = true;
-    if (horizontal) event.preventDefault(); // que no arrastre el scroll ni el fondo
+    if (horizontal) { event.preventDefault(); return; } // que no arrastre el scroll ni el fondo
+    /* En los extremos de la hoja, el gesto vertical no debe encadenarse
+       al fondo: si la hoja ya no puede desplazar en ese sentido, se frena. */
+    const sheetEl = event.currentTarget;
+    const atTop = sheetEl.scrollTop <= 0;
+    const atBottom = sheetEl.scrollTop + sheetEl.clientHeight >= sheetEl.scrollHeight - 1;
+    if ((atTop && dy > 0) || (atBottom && dy < 0)) event.preventDefault();
   }, { passive: false });
   sheet.addEventListener('touchend', (event) => {
     const touch = event.changedTouches[0];

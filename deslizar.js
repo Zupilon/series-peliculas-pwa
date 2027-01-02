@@ -175,6 +175,9 @@ function rememberTab() {
   document.addEventListener('touchstart', (event) => {
     if (gesture) cancel();
     if (busy || event.touches.length !== 1 || needsAuth()) return;
+    /* Sin gesto en curso, la vista no debe conservar transform alguno. */
+    const viewEl = $('#view');
+    if (viewEl && viewEl.style.transform) viewEl.style.transform = '';
     /* Con el calendario abierto, el arrastre lateral solo cambia de mes:
        la pantalla trasera no se desplaza ni cambia de menú. */
     if (document.body.classList.contains('cal-locked')) return;

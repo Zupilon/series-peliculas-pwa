@@ -54,7 +54,15 @@ h1, h2, h3 { line-height: 1.15; }
 
 .bottom-nav {
   position: fixed;
-  left: 0; right: 0; bottom: 0;
+  left: 0; right: 0;
+  /* Anclada por la altura dinamica del viewport, no por bottom: en iOS,
+     tras bloquear/desbloquear el scroll del fondo, los fixed anclados a
+     bottom quedaban desplazados hacia arriba (barra a mitad de pantalla
+     en la v34-v38). Con top + 100dvh su sitio no depende de ese borde. */
+  top: calc(100vh - var(--nav-height) - env(safe-area-inset-bottom));
+  top: calc(100dvh - var(--nav-height) - env(safe-area-inset-bottom));
+  height: calc(var(--nav-height) + env(safe-area-inset-bottom));
+  transform: translateZ(0);
   z-index: 30;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -571,7 +579,8 @@ body::before {
   z-index: 30;
 }
 
-html, body { overflow-x: clip; overscroll-behavior-x: none; }
+html { overflow-x: clip; }
+html, body { overscroll-behavior-x: none; }
 .episode .still { position: relative; }
 .episode .still .badge { top: 4px; right: 4px; padding: 2px 6px; font-size: 0.62rem; }
 .plex-hide { margin: 6px 0 0; padding: 0; color: var(--muted); text-decoration: underline; text-align: left; }
@@ -587,7 +596,8 @@ html, body { overflow-x: clip; overscroll-behavior-x: none; }
 /* ---------- Pantalla que entra al deslizar ---------- */
 .swipe-layer {
   position: fixed;
-  inset: 0;
+  top: 0; left: 0; right: 0;
+  height: 100vh; height: 100dvh;
   z-index: 20;
   overflow: hidden;
   pointer-events: none;
@@ -683,7 +693,9 @@ button.cast-card { padding: 0; border: 0; background: none; color: var(--text); 
 /* ---------- v33/v34: calendario, papelera, sinopsis recogida, Plex solo icono ---------- */
 .calendar-button {
   position: fixed; right: calc(16px + env(safe-area-inset-right));
-  bottom: calc(var(--nav-height) + 18px + env(safe-area-inset-bottom));
+  top: calc(100vh - var(--nav-height) - 72px - env(safe-area-inset-bottom));
+  top: calc(100dvh - var(--nav-height) - 72px - env(safe-area-inset-bottom));
+  transform: translateZ(0);
   z-index: 35; width: 54px; height: 54px; display: grid; place-items: center;
   border: 0; border-radius: 50%; background: var(--accent); color: #1c1200;
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
@@ -691,7 +703,8 @@ button.cast-card { padding: 0; border: 0; background: none; color: var(--text); 
 .calendar-button svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .auth-mode .calendar-button { display: none; }
 .calendar-overlay {
-  position: fixed; inset: 0; z-index: 50; background: rgba(4, 7, 12, 0.72);
+  position: fixed; top: 0; left: 0; right: 0;
+  height: 100vh; height: 100dvh; z-index: 50; background: rgba(4, 7, 12, 0.72);
   display: flex; align-items: flex-end; justify-content: center;
   overscroll-behavior: contain; touch-action: none;
 }
@@ -703,11 +716,13 @@ button.cast-card { padding: 0; border: 0; background: none; color: var(--text); 
   overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
   touch-action: pan-y; /* el gesto horizontal lo gestiona el JS (cambiar de mes) */
 }
-/* Fondo bloqueado con el calendario abierto: la hoja queda fija y solo
-   desplaza su propio contenido. */
-html.cal-locked, body.cal-locked {
-  overflow: hidden; overflow-x: hidden; overscroll-behavior: none;
-}
+/* Fondo bloqueado con el calendario abierto: SIN tocar overflow en
+   html/body. Hacerlo (v35-v38) dejaba en iOS los elementos fixed
+   (barra inferior y boton de calendario) anclados a un viewport
+   desplazado y aparecian a mitad de pantalla al cerrar, igual que
+   fijar el body en la v34. El bloqueo lo hacen el overlay a pantalla
+   completa con touch-action:none, la hoja con overscroll-behavior:
+   contain y el JS frenando el touchmove que arrastraria el fondo. */
 /* Entrada del mes al cambiar con flechas o arrastrando el dedo. */
 @keyframes cal-in-next { from { opacity: 0.3; transform: translateX(28px); } to { opacity: 1; transform: none; } }
 @keyframes cal-in-prev { from { opacity: 0.3; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
