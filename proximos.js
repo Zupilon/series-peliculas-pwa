@@ -334,6 +334,7 @@ async function loadCalendarEvents() {
           if (next && next.air_date && next.air_date >= today) {
             events.push({
               date: next.air_date, type: 'tv', id: job.entry.id,
+              poster: data.poster_path || posterOf(job.entry) || '',
               title: itemTitle(data) || job.entry.title,
               detail: 'T' + next.season_number + ' E' + next.episode_number + (next.name ? ' · ' + next.name : ''),
               season: next.season_number, episode: next.episode_number, mine: true
@@ -342,6 +343,7 @@ async function loadCalendarEvents() {
         } else if (data.release_date && data.release_date >= today) {
           events.push({
             date: data.release_date, type: 'movie', id: job.entry.id,
+            poster: data.poster_path || posterOf(job.entry) || '',
             title: itemTitle(data) || job.entry.title, detail: 'Estreno', mine: true
           });
         }
@@ -355,7 +357,7 @@ async function loadCalendarEvents() {
       (upcoming.results || []).forEach((item) => {
         if (item.release_date && item.release_date >= today &&
             !events.some((event) => event.type === 'movie' && Number(event.id) === Number(item.id))) {
-          events.push({ date: item.release_date, type: 'movie', id: item.id, title: itemTitle(item), detail: 'Estreno TMDB', mine: false });
+          events.push({ date: item.release_date, type: 'movie', id: item.id, poster: item.poster_path || '', title: itemTitle(item), detail: 'Estreno TMDB', mine: false });
         }
       });
     } catch (err) { /* sin estrenos de TMDB, el calendario va con tu lista */ }
@@ -395,6 +397,9 @@ function calendarHTML() {
         '<button class="cal-event" type="button" data-cal-open data-type="' + event.type + '" data-id="' + esc(event.id) + '"' +
           (event.type === 'tv' ? ' data-season="' + event.season + '" data-episode="' + event.episode + '"' : '') + '>' +
           '<span class="cal-when">' + esc(formatDate(event.date)) + '</span>' +
+          (event.poster
+            ? '<img class="cal-poster" src="' + esc(imgUrl(event.poster, 'w185')) + '" alt="" loading="lazy">'
+            : '<span class="cal-poster cal-poster-empty" aria-hidden="true">🎬</span>') +
           '<span class="cal-what"><strong>' + esc(event.title) + '</strong><small>' + esc(event.detail) + '</small></span>' +
         '</button>').join('')
     : '<p class="muted">Sin estrenos este mes en tu lista.</p>';
@@ -409,6 +414,17 @@ function calendarHTML() {
     '<div class="cal-list">' + list + '</div>';
 }
 
+function stepCalendarMonth(step) {
+  calendar.month = new Date(calendar.month.getFullYear(), calendar.month.getMonth() + step, 1);
+  paintCalendar();
+  const box = $('#calendar-sheet');
+  if (!box) return;
+  const cls = step > 0 ? 'cal-in-next' : 'cal-in-prev';
+  box.classList.remove('cal-in-next', 'cal-in-prev');
+  void box.offsetWidth; // reinicia la animación
+  box.classList.add(cls);
+}
+
 function paintCalendar() {
   const box = $('#calendar-sheet');
   if (!box) return;
@@ -418,8 +434,7 @@ function paintCalendar() {
       loadingHTML('Buscando las fechas de tu lista…')
     : calendarHTML();
   $$('[data-cal-step]', box).forEach((button) => button.addEventListener('click', () => {
-    calendar.month = new Date(calendar.month.getFullYear(), calendar.month.getMonth() + Number(button.dataset.calStep), 1);
-    paintCalendar();
+    stepCalendarMonth(Number(button.dataset.calStep));
   }));
   $$('[data-cal-close]', box).forEach((button) => button.addEventListener('click', closeCalendar));
   $$('[data-cal-open]', box).forEach((button) => button.addEventListener('click', () => {
@@ -429,6 +444,25 @@ function paintCalendar() {
   }));
 }
 
+/* Con el calendario abierto, el fondo no se desplaza: se fija el body en
+   su posición actual (lo fiable en iOS Safari/PWA) y al cerrar se restaura
+   el desplazamiento y el punto exacto donde estaba. */
+let calendarScrollY = 0;
+
+function lockBackgroundScroll() {
+  calendarScrollY = window.scrollY || document.documentElement.scrollTop || 0;
+  document.body.style.top = '-' + calendarScrollY + 'px';
+  document.documentElement.classList.add('cal-locked');
+  document.body.classList.add('cal-locked');
+}
+
+function unlockBackgroundScroll() {
+  document.documentElement.classList.remove('cal-locked');
+  document.body.classList.remove('cal-locked');
+  document.body.style.top = '';
+  window.scrollTo(0, calendarScrollY);
+}
+
 async function openCalendar() {
   const overlay = $('#calendar-overlay');
   if (!overlay) return;
@@ -436,6 +470,7 @@ async function openCalendar() {
     const now = new Date();
     calendar.month = new Date(now.getFullYear(), now.getMonth(), 1);
   }
+  if (overlay.hidden) lockBackgroundScroll();
   overlay.hidden = false;
   paintCalendar();
   if (!calendar.loading) {
@@ -453,7 +488,10 @@ async function openCalendar() {
 
 function closeCalendar() {
   const overlay = $('#calendar-overlay');
-  if (overlay) overlay.hidden = true;
+  if (overlay && !overlay.hidden) {
+    overlay.hidden = true;
+    unlockBackgroundScroll();
+  }
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -461,4 +499,47 @@ document.addEventListener('DOMContentLoaded', () => {
   if (button) button.addEventListener('click', openCalendar);
   const overlay = $('#calendar-overlay');
   if (overlay) overlay.addEventListener('click', (event) => { if (event.target === overlay) closeCalendar(); });
+
+  /* Arrastrar con el dedo hacia los lados cambia de mes, como en iOS:
+     izquierda = mes siguiente, derecha = anterior. Solo cuenta si el
+     gesto es claramente horizontal; el vertical sigue siendo el scroll
+     interno de la hoja, y tras cambiar de mes no se dispara el clic. */
+  const sheet = $('#calendar-sheet');
+  if (!sheet) return;
+  let startX = 0;
+  let startY = 0;
+  let startAt = 0;
+  let horizontal = false;
+  let suppressClickUntil = 0;
+  sheet.addEventListener('touchstart', (event) => {
+    const touch = event.changedTouches[0];
+    startX = touch.clientX;
+    startY = touch.clientY;
+    startAt = Date.now();
+    horizontal = false;
+  }, { passive: true });
+  sheet.addEventListener('touchmove', (event) => {
+    const touch = event.changedTouches[0];
+    const dx = touch.clientX - startX;
+    const dy = touch.clientY - startY;
+    if (!horizontal && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.5) horizontal = true;
+    if (horizontal) event.preventDefault(); // que no arrastre el scroll ni el fondo
+  }, { passive: false });
+  sheet.addEventListener('touchend', (event) => {
+    const touch = event.changedTouches[0];
+    const dx = touch.clientX - startX;
+    const dy = touch.clientY - startY;
+    if (horizontal && Math.abs(dx) >= 50 && Math.abs(dx) > Math.abs(dy) * 1.5 &&
+        Date.now() - startAt < 800 && calendar.events !== null) {
+      suppressClickUntil = Date.now() + 400;
+      stepCalendarMonth(dx < 0 ? 1 : -1);
+    }
+    horizontal = false;
+  }, { passive: true });
+  sheet.addEventListener('click', (event) => {
+    if (Date.now() < suppressClickUntil) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }, true);
 });

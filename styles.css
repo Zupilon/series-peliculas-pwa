@@ -680,7 +680,7 @@ button.cast-card { padding: 0; border: 0; background: none; color: var(--text); 
 .seen-card .poster-card:hover .poster-wrap, .seen-card .poster-card:hover .next-text { opacity: 0.85; }
 .seen-tick { flex: 0 0 28px; text-align: center; color: var(--ok); opacity: 0.6; font-weight: 800; }
 
-/* ---------- v33: calendario, papelera, sinopsis recogida, Plex solo icono ---------- */
+/* ---------- v34: calendario, papelera, sinopsis recogida, Plex solo icono ---------- */
 .calendar-button {
   position: fixed; right: calc(16px + env(safe-area-inset-right));
   bottom: calc(var(--nav-height) + 18px + env(safe-area-inset-bottom));
@@ -693,13 +693,28 @@ button.cast-card { padding: 0; border: 0; background: none; color: var(--text); 
 .calendar-overlay {
   position: fixed; inset: 0; z-index: 50; background: rgba(4, 7, 12, 0.72);
   display: flex; align-items: flex-end; justify-content: center;
+  overscroll-behavior: contain; touch-action: none;
 }
 .calendar-sheet {
   width: min(560px, 100%); max-height: 88dvh; overflow-y: auto;
   background: var(--bg-2); border: 1px solid var(--border); border-bottom: 0;
   border-radius: 20px 20px 0 0;
   padding: 16px 16px calc(18px + env(safe-area-inset-bottom));
+  overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  touch-action: pan-y; /* el gesto horizontal lo gestiona el JS (cambiar de mes) */
 }
+/* Fondo bloqueado con el calendario abierto: la hoja queda fija y solo
+   desplaza su propio contenido. */
+html.cal-locked { overflow: hidden; }
+body.cal-locked {
+  position: fixed; left: 0; right: 0; width: 100%;
+  overflow: hidden; overscroll-behavior: none;
+}
+/* Entrada del mes al cambiar con flechas o arrastrando el dedo. */
+@keyframes cal-in-next { from { opacity: 0.3; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+@keyframes cal-in-prev { from { opacity: 0.3; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
+.calendar-sheet.cal-in-next .cal-grid, .calendar-sheet.cal-in-next .cal-list { animation: cal-in-next 0.22s ease; }
+.calendar-sheet.cal-in-prev .cal-grid, .calendar-sheet.cal-in-prev .cal-list { animation: cal-in-prev 0.22s ease; }
 .cal-head { display: flex; align-items: center; gap: 8px; }
 .cal-head h2 { flex: 1; margin: 0; font-size: 1.15rem; text-align: center; }
 .cal-head button {
@@ -726,7 +741,12 @@ button.cast-card { padding: 0; border: 0; background: none; color: var(--text); 
   display: flex; gap: 12px; align-items: center; text-align: left; width: 100%;
   background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px;
 }
-.cal-when { flex: 0 0 92px; color: var(--accent); font-weight: 700; font-size: 0.86rem; }
+.cal-when { flex: 0 0 78px; color: var(--accent); font-weight: 700; font-size: 0.86rem; }
+.cal-poster {
+  flex: 0 0 auto; width: 36px; height: 54px; object-fit: cover;
+  border-radius: 6px; background: var(--card-2);
+}
+.cal-poster-empty { display: grid; place-items: center; font-size: 1rem; }
 .cal-what { display: grid; gap: 2px; min-width: 0; }
 .cal-what small { color: var(--muted); }
 
