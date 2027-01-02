@@ -1,14 +1,14 @@
 'use strict';
 
-/* Visto y No Visto v43
+/* Visto y No Visto v44
    PWA sin compilación: TMDB como catálogo y Plex como biblioteca propia.
    TMDB se consulta a través de la función central tmdb-proxy de Supabase,
    así nadie tiene que pegar su propio token. La lista y el progreso se
    sincronizan con la cuenta (cuenta.js), y el enlace con Plex también,
    cifrado (plex-cuenta.js). */
 
-const APP_VERSION = 'v43';
-const APP_VERSION_NUMBER = 43;
+const APP_VERSION = 'v44';
+const APP_VERSION_NUMBER = 44;
 
 /* El scroll vive en #view (carcasa v41), no en la ventana. */
 function getScrollY() { const v = document.getElementById('view'); return v ? v.scrollTop : 0; }
@@ -2258,6 +2258,15 @@ function render() {
   view.style.paddingBottom = '';
   const locked = needsAuth();
   document.body.classList.toggle('auth-mode', locked);
+  /* En Ajustes no se muestra el botón flotante de calendario; si el
+     calendario estuviera abierto al pasar a Ajustes, se cierra y se
+     restaura el desplazamiento (closeCalendar desbloquea el fondo). */
+  const inSettings = !locked && state.view === 'settings';
+  document.body.classList.toggle('settings-mode', inSettings);
+  if (inSettings) {
+    const overlay = $('#calendar-overlay');
+    if (overlay && !overlay.hidden && typeof closeCalendar === 'function') closeCalendar();
+  }
   if (locked) {
     renderAuth(view);
     return;
