@@ -305,10 +305,12 @@ async function markWantedWatched(id) {
 }
 
 /* ---------------- Calendario de estrenos ----------------
-   Botón flotante: abre un calendario mensual con el próximo capítulo de
-   las series de tu lista y el estreno de las películas que quieres ver.
-   Si tu lista da pocas fechas, se completan con próximos estrenos de
-   TMDB, marcados como «Estreno TMDB». */
+   Botón flotante: abre un calendario mensual con todos los capítulos
+   futuros con fecha conocida en TMDB de las series de tu lista (la
+   temporada en emisión y la siguiente si ya está anunciada; sin fecha
+   en TMDB no se inventa ninguna) y el estreno de las películas que
+   quieres ver. Si tu lista da pocas fechas, se completan con próximos
+   estrenos de TMDB, marcados como «Estreno TMDB». */
 
 const calendar = { month: null, events: null, loading: false };
 
@@ -328,10 +330,37 @@ async function loadCalendarEvents() {
     while (queue.length) {
       const job = queue.shift();
       try {
-        const data = await tmdbFetch('/' + job.kind + '/' + job.entry.id);
         if (job.kind === 'tv') {
+          /* Reutiliza la caché de «Tus próximos capítulos» (30 min) y sus
+             temporadas ya cargadas: no se repiten peticiones. */
+          const show = await cachedShow(job.entry.id);
+          const data = show.data;
           const next = data.next_episode_to_air;
-          if (next && next.air_date && next.air_date >= today) {
+          const seasons = (data.seasons || [])
+            .filter((season) => season.season_number > 0 && season.episode_count > 0)
+            .sort((a, b) => a.season_number - b.season_number);
+          /* Temporada en emisión (la del próximo capítulo, o la primera
+             con estreno futuro si aún no hay próximo) y la siguiente. */
+          let start = next ? seasons.findIndex((season) => season.season_number === next.season_number) : -1;
+          if (start < 0) start = seasons.findIndex((season) => season.air_date && season.air_date >= today);
+          const wanted = start >= 0 ? seasons.slice(start, start + 2) : [];
+          let added = 0;
+          for (let i = 0; i < wanted.length; i += 1) {
+            const episodes = await cachedSeason(show, job.entry.id, wanted[i].season_number);
+            episodes.forEach((episode) => {
+              if (!episode.air_date || episode.air_date < today) return;
+              added += 1;
+              events.push({
+                date: episode.air_date, type: 'tv', id: job.entry.id,
+                poster: data.poster_path || posterOf(job.entry) || '',
+                title: itemTitle(data) || job.entry.title,
+                detail: 'T' + wanted[i].season_number + ' E' + episode.episode_number + (episode.name ? ' · ' + episode.name : ''),
+                season: wanted[i].season_number, episode: episode.episode_number, mine: true
+              });
+            });
+          }
+          /* Si la temporada no trae fechas, al menos el próximo capítulo. */
+          if (!added && next && next.air_date && next.air_date >= today) {
             events.push({
               date: next.air_date, type: 'tv', id: job.entry.id,
               poster: data.poster_path || posterOf(job.entry) || '',
@@ -340,7 +369,10 @@ async function loadCalendarEvents() {
               season: next.season_number, episode: next.episode_number, mine: true
             });
           }
-        } else if (data.release_date && data.release_date >= today) {
+          continue;
+        }
+        const data = await tmdbFetch('/movie/' + job.entry.id);
+        if (data.release_date && data.release_date >= today) {
           events.push({
             date: data.release_date, type: 'movie', id: job.entry.id,
             poster: data.poster_path || posterOf(job.entry) || '',
