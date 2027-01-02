@@ -718,6 +718,7 @@ button.cast-card { padding: 0; border: 0; background: none; color: var(--text); 
   overscroll-behavior: contain; touch-action: none;
 }
 .calendar-sheet {
+  position: relative;
   width: min(560px, 100%); max-height: 88dvh; overflow-y: auto;
   background: var(--bg-2); border: 1px solid var(--border); border-bottom: 0;
   border-radius: 20px 20px 0 0;
@@ -811,3 +812,18 @@ button.cast-card { padding: 0; border: 0; background: none; color: var(--text); 
 .synopsis-chapter.open .synopsis-text { display: block; }
 
 .plex-icon-row { margin: 4px 0 10px; }
+
+/* Botón flotante dentro del calendario: con «Destacados» activo se
+   suman los estrenos más destacados de TMDB a los de tu lista. */
+.cal-featured-toggle {
+  position: absolute; right: 16px;
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  z-index: 5; padding: 10px 16px; border-radius: 999px;
+  background: var(--card-2); color: var(--muted);
+  border: 1px solid var(--border); font-weight: 700; font-size: 0.9rem;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+  touch-action: manipulation;
+}
+.cal-featured-toggle.on { background: var(--accent); color: #1c1200; border-color: var(--accent); }
+/* Hueco al final de la lista para que el botón no tape la última tarjeta. */
+.cal-list { padding-bottom: 56px; }

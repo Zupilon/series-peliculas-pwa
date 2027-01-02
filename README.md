@@ -11,7 +11,7 @@ Diseño oscuro azulado casi negro con acento amarillo tipo Plex, pensado primero
 para iPhone y usable también en escritorio. Sin paso de compilación: HTML, CSS
 y JavaScript vanilla que cualquier alojamiento estático sirve tal cual.
 
-**Versión actual: v44** (visible en Ajustes).
+**Versión actual: v45** (visible en Ajustes).
 
 ## Funciones
 
@@ -31,8 +31,9 @@ y JavaScript vanilla que cualquier alojamiento estático sirve tal cual.
 - **Calendario de estrenos**: botón flotante (no se muestra en Ajustes ni en
   la pantalla de acceso) que abre un calendario mensual
   con el próximo capítulo de las series de tu lista y el estreno de las
-  películas que quieres ver (si hay pocas fechas, se completa con próximos
-  estrenos de TMDB marcados como tales). Cada estreno lleva su cartel pequeño,
+  películas que quieres ver. Con el botón flotante «Destacados» del
+  calendario activado se suman los estrenos más destacados de TMDB de
+  ese mes, marcados como tales; sin activar, solo los de tu lista. Cada estreno lleva su cartel pequeño,
   se cambia de mes con las flechas o arrastrando el dedo hacia los lados
   (el mes nuevo va entrando mientras se arrastra, como un carrusel), y
   con el calendario abierto el fondo queda bloqueado.
