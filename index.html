@@ -10,10 +10,10 @@
   <meta name="apple-mobile-web-app-title" content="Visto y No Visto">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Visto y No Visto</title>
-  <link rel="manifest" href="manifest.webmanifest?v=48">
-  <link rel="icon" type="image/svg+xml" href="icons/icon.svg?v=48">
-  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=48">
-  <link rel="stylesheet" href="styles.css?v=48">
+  <link rel="manifest" href="manifest.webmanifest?v=50">
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg?v=50">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=50">
+  <link rel="stylesheet" href="styles.css?v=50">
 </head>
 <body class="auth-mode">
   <div id="update-banner" class="update-banner" hidden>
@@ -31,6 +31,17 @@
     <button type="button" data-nav="settings" aria-label="Ajustes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
   </nav>
 
+  <button id="search-button" class="search-button" type="button" aria-label="Buscar en Descubrir" title="Buscar" aria-expanded="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg>
+  </button>
+  <div id="search-overlay" class="search-overlay" hidden>
+    <div class="search-bar-floating" role="search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg>
+      <input id="search-input" type="search" autocomplete="off" enterkeyhint="search" placeholder="Buscar series y películas" aria-label="Buscar series y películas">
+      <button id="search-close" type="button" aria-label="Cerrar la búsqueda" title="Cerrar">✕</button>
+    </div>
+  </div>
+
   <button id="calendar-button" class="calendar-button" type="button" aria-label="Calendario de estrenos" title="Calendario de estrenos">
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.500" y="5" width="17" height="16" rx="2.500"/><path d="M3.500 10h17M8 3v4M16 3v4"/></svg>
   </button>
@@ -40,15 +51,15 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   <noscript><p class="noscript">Visto y No Visto necesita JavaScript para funcionar.</p></noscript>
-  <script src="app.js?v=48" defer></script>
-  <script src="vistas.js?v=48" defer></script>
-  <script src="proximos.js?v=48" defer></script>
-  <script src="vistos.js?v=48" defer></script>
-  <script src="notas.js?v=48" defer></script>
-  <script src="capitulo.js?v=48" defer></script>
-  <script src="persona.js?v=48" defer></script>
-  <script src="cuenta.js?v=48" defer></script>
-  <script src="deslizar.js?v=48" defer></script>
-  <script src="plex-cuenta.js?v=48" defer></script>
+  <script src="app.js?v=50" defer></script>
+  <script src="vistas.js?v=50" defer></script>
+  <script src="proximos.js?v=50" defer></script>
+  <script src="vistos.js?v=50" defer></script>
+  <script src="notas.js?v=50" defer></script>
+  <script src="capitulo.js?v=50" defer></script>
+  <script src="persona.js?v=50" defer></script>
+  <script src="cuenta.js?v=50" defer></script>
+  <script src="deslizar.js?v=50" defer></script>
+  <script src="plex-cuenta.js?v=50" defer></script>
 </body>
 </html>

@@ -182,7 +182,7 @@ function rememberTab() {
        la pantalla trasera no se desplaza ni cambia de menú. */
     if (document.body.classList.contains('cal-locked')) return;
     const target = event.target;
-    if (!target.closest || target.closest('.bottom-nav, .update-banner, #calendar-overlay, input, select, textarea')) return;
+    if (!target.closest || target.closest('.bottom-nav, .update-banner, #calendar-overlay, #search-overlay, #search-button, #calendar-button, input, select, textarea')) return;
     const touch = event.touches[0];
     const edge = touch.clientX <= SWIPE_EDGE || touch.clientX >= window.innerWidth - SWIPE_EDGE;
     if (!edge && scrollsSideways(target)) return;

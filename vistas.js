@@ -196,12 +196,11 @@ function categoryOptionsHTML() {
 
 function renderDiscover(view) {
   const types = [['all', 'Todo'], ['tv', 'Series'], ['movie', 'Películas']];
-  // Orden de Descubrir: barra de buscar arriba del todo, los botones
-  // (categoría y Todo/Series/Películas) debajo de ella y después las
-  // recomendaciones.
+  // Orden de Descubrir: primero los botones (categoría y
+  // Todo/Series/Películas) y después las recomendaciones. La búsqueda
+  // ya no ocupa sitio arriba: se abre con la lupa flotante de abajo,
+  // junto al calendario, como barra flotante sobre el contenido.
   view.innerHTML = '<h1 class="visually-hidden">Descubrir</h1>' +
-    '<label class="field search-field"><span class="visually-hidden">Buscar series y películas</span>' +
-      '<input id="search-input" type="search" autocomplete="off" enterkeyhint="search" placeholder="Buscar series y películas" value="' + esc(state.searchQuery) + '"></label>' +
     '<div class="discover-filters">' +
     '<label class="filter-icon" title="Filtrar por categoría">' +
       '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5h17l-6.700 8v6l-3.600-2v-4z"/></svg>' +
@@ -210,19 +209,14 @@ function renderDiscover(view) {
       types.map((type) => '<button type="button" data-search-type="' + type[0] + '" aria-pressed="' + (state.searchType === type[0]) + '" class="' +
         (state.searchType === type[0] ? 'active' : '') + '">' + type[1] + '</button>').join('') +
     '</div></div>' +
+    '<button type="button" class="category-chip search-chip" id="search-clear" hidden></button>' +
     '<div id="featured-slot"></div>' +
     '<button type="button" class="category-chip" id="category-clear" hidden></button>' +
     '<div id="discover-body"></div>';
 
-  const input = $('#search-input', view);
   const select = $('#category-select', view);
-  let wait = null;
-  input.addEventListener('input', () => {
-    state.searchQuery = input.value;
-    clearTimeout(wait);
-    wait = setTimeout(paintDiscover, 350);
-  });
-  input.addEventListener('keydown', (event) => { if (event.key === 'Enter') input.blur(); });
+  syncSearchUI();
+  $('#search-clear', view).addEventListener('click', () => clearSearch());
   select.addEventListener('change', () => {
     state.category = select.value;
     paintDiscover();
@@ -248,6 +242,92 @@ function renderDiscover(view) {
   paintDiscover();
 }
 
+/* ---------- Búsqueda flotante de Descubrir ----------
+   La lupa flotante (abajo, junto al calendario, solo en Descubrir)
+   abre la barra de búsqueda flotando sobre el contenido, arriba,
+   para que el teclado no la tape. Se cierra con la ✕, tocando fuera
+   o al salir de Descubrir. Cerrar no borra la búsqueda: los
+   resultados se quedan, la lupa se marca activa y arriba sale una
+   pastilla con el texto buscado y ✕ para volver a los destacados. */
+
+let searchWait = null;
+
+function syncSearchUI() {
+  const query = state.searchQuery.trim();
+  const button = $('#search-button');
+  if (button) {
+    button.classList.toggle('active', Boolean(query));
+    button.setAttribute('aria-label', query ? 'Buscar en Descubrir (buscando «' + query + '»)' : 'Buscar en Descubrir');
+  }
+  const chip = $('#search-clear');
+  if (chip) {
+    chip.hidden = !query;
+    chip.innerHTML = query ? '«' + esc(query) + '» <span aria-hidden="true">✕</span>' : '';
+    chip.setAttribute('aria-label', query ? 'Quitar la búsqueda «' + query + '» y volver a los destacados' : '');
+  }
+}
+
+function openSearchBar() {
+  const overlay = $('#search-overlay');
+  const input = $('#search-input');
+  if (!overlay || !input) return;
+  input.value = state.searchQuery;
+  overlay.hidden = false;
+  // Pintar el estado inicial antes de abrir, para que se vea bajar.
+  void overlay.offsetWidth;
+  overlay.classList.add('open');
+  const button = $('#search-button');
+  if (button) button.setAttribute('aria-expanded', 'true');
+  input.focus();
+  const end = input.value.length;
+  try { input.setSelectionRange(end, end); } catch (err) { /* type=search en algún navegador */ }
+}
+
+function closeSearchBar() {
+  const overlay = $('#search-overlay');
+  if (!overlay || overlay.hidden) return;
+  overlay.classList.remove('open');
+  overlay.hidden = true;
+  const button = $('#search-button');
+  if (button) button.setAttribute('aria-expanded', 'false');
+  const input = $('#search-input');
+  if (input) input.blur();
+  syncSearchUI();
+}
+
+function clearSearch() {
+  state.searchQuery = '';
+  const input = $('#search-input');
+  if (input) input.value = '';
+  closeSearchBar();
+  if ($('#discover-body')) paintDiscover();
+  else syncSearchUI();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const button = $('#search-button');
+  const overlay = $('#search-overlay');
+  const input = $('#search-input');
+  if (!button || !overlay || !input) return;
+  button.addEventListener('click', () => {
+    if (overlay.hidden) openSearchBar();
+    else closeSearchBar();
+  });
+  $('#search-close').addEventListener('click', closeSearchBar);
+  // Tocar fuera de la barra la cierra (la búsqueda se queda).
+  overlay.addEventListener('click', (event) => { if (event.target === overlay) closeSearchBar(); });
+  input.addEventListener('input', () => {
+    state.searchQuery = input.value;
+    syncSearchUI();
+    clearTimeout(searchWait);
+    searchWait = setTimeout(() => { if ($('#discover-body')) paintDiscover(); }, 350);
+  });
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') closeSearchBar();
+    if (event.key === 'Escape') closeSearchBar();
+  });
+});
+
 function paintDiscover() {
   if (!$('#discover-body')) return;
   discover.run += 1;
@@ -257,6 +337,7 @@ function paintDiscover() {
   chip.innerHTML = category ? esc(category.name) + ' <span aria-hidden="true">✕</span>' : '';
   chip.setAttribute('aria-label', category ? 'Quitar el filtro ' + category.name : '');
   $('.filter-icon').classList.toggle('active', Boolean(category));
+  syncSearchUI();
   if (state.searchQuery.trim() || state.category) {
     // Buscando, las recomendaciones se apartan para ver los resultados.
     const slot = $('#featured-slot');
@@ -383,7 +464,7 @@ async function paintCatalog() {
 
 function catalogHTML(data, type) {
   const trending = data.trending.filter((item) => type === 'all' || itemType(item) === type);
-  // Los destacados no van aquí: se pintan en #featured-slot, tras el buscador y los botones.
+  // Los destacados no van aquí: se pintan en #featured-slot, tras los botones.
   let html = rowHTML('Tendencias de la semana', trending);
   if (type !== 'movie') {
     html += rowHTML('Series populares', data.tvPopular, 'tv') +
@@ -400,7 +481,7 @@ function catalogHTML(data, type) {
 }
 
 /* Destacados: lo más visto de la semana que aún no está en tu lista.
-   Tras el buscador y los botones en Descubrir, siempre el mismo número visible: al
+   Tras los botones en Descubrir, siempre el mismo número visible: al
    eliminar una recomendación (papelera o +), otra ocupa su lugar desde
    una reserva de candidatas; si la reserva se agota, se piden más
    páginas de tendencias a TMDB. */

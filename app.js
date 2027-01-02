@@ -1,14 +1,14 @@
 'use strict';
 
-/* Visto y No Visto v49
+/* Visto y No Visto v50
    PWA sin compilación: TMDB como catálogo y Plex como biblioteca propia.
    TMDB se consulta a través de la función central tmdb-proxy de Supabase,
    así nadie tiene que pegar su propio token. La lista y el progreso se
    sincronizan con la cuenta (cuenta.js), y el enlace con Plex también,
    cifrado (plex-cuenta.js). */
 
-const APP_VERSION = 'v49';
-const APP_VERSION_NUMBER = 49;
+const APP_VERSION = 'v50';
+const APP_VERSION_NUMBER = 50;
 
 /* El scroll vive en #view (carcasa v41), no en la ventana. */
 function getScrollY() { const v = document.getElementById('view'); return v ? v.scrollTop : 0; }
@@ -2263,6 +2263,12 @@ function render() {
      restaura el desplazamiento (closeCalendar desbloquea el fondo). */
   const inSettings = !locked && state.view === 'settings';
   document.body.classList.toggle('settings-mode', inSettings);
+  /* La lupa flotante de búsqueda solo se ve en Descubrir, junto al
+     calendario; al salir de Descubrir la barra flotante se cierra
+     (la búsqueda se conserva para cuando vuelva). */
+  const inDiscover = !locked && state.view === 'discover';
+  document.body.classList.toggle('discover-mode', inDiscover);
+  if (!inDiscover && typeof closeSearchBar === 'function') closeSearchBar();
   if (inSettings) {
     const overlay = $('#calendar-overlay');
     if (overlay && !overlay.hidden && typeof closeCalendar === 'function') closeCalendar();

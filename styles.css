@@ -622,7 +622,8 @@ html, body { overscroll-behavior-x: none; }
 .bottom-nav button.active::after { content: ""; position: absolute; bottom: 5px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .view > h1.visually-hidden + * { margin-top: 0; }
-.search-field { margin: 0 0 12px; }
+.search-chip { max-width: 100%; }
+.search-chip[hidden] { display: none; }
 .more-button { width: 100%; margin-top: 16px; }
 .discover-filters { display: flex; align-items: stretch; gap: 10px; margin: 0 0 14px; }
 .discover-filters .segmented { flex: 1 1 auto; min-width: 0; margin: 0; }
@@ -711,6 +712,61 @@ button.cast-card { padding: 0; border: 0; background: none; color: var(--text); 
 }
 .calendar-button svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .auth-mode .calendar-button, .settings-mode .calendar-button { display: none; }
+/* Lupa flotante de Descubrir: junto al calendario, mismo tamaño y
+   estilo, a su izquierda. Solo en Descubrir (clase discover-mode). */
+.search-button {
+  position: absolute; right: calc(80px + env(safe-area-inset-right));
+  bottom: calc(var(--nav-height) + 16px + env(safe-area-inset-bottom));
+  z-index: 35; width: 54px; height: 54px; display: none; place-items: center;
+  border: 0; border-radius: 50%; background: var(--accent); color: #1c1200;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+}
+.discover-mode .search-button { display: grid; }
+.search-button svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+/* Con búsqueda activa, punto oscuro sobre la lupa. */
+.search-button.active::after {
+  content: ""; position: absolute; top: 9px; right: 9px;
+  width: 10px; height: 10px; border-radius: 50%;
+  background: #1c1200; border: 2px solid var(--accent);
+}
+/* Barra de búsqueda flotante: sobre el contenido, arriba para que el
+   teclado no la tape; tocar fuera (el resto del overlay) la cierra. */
+.search-overlay {
+  position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+  z-index: 40; background: rgba(4, 7, 12, 0);
+  transition: background-color 0.25s ease;
+}
+.search-overlay.open { background: rgba(4, 7, 12, 0.45); }
+.search-bar-floating {
+  position: absolute; top: calc(12px + env(safe-area-inset-top));
+  left: calc(16px + env(safe-area-inset-left));
+  right: calc(16px + env(safe-area-inset-right));
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 8px 8px 16px; border-radius: 999px;
+  background: var(--bg-2); border: 1px solid var(--border);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
+  transform: translateY(-16px); opacity: 0;
+  transition: transform 0.25s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.25s ease;
+}
+.search-overlay.open .search-bar-floating { transform: translateY(0); opacity: 1; }
+.search-bar-floating > svg {
+  flex: 0 0 auto; width: 22px; height: 22px; fill: none;
+  stroke: var(--muted); stroke-width: 2.2; stroke-linecap: round;
+}
+.search-bar-floating input {
+  flex: 1 1 auto; min-width: 0; border: 0; background: none;
+  color: var(--text); font: inherit; font-size: 16px; /* 16px evita que iOS amplíe */
+  min-height: 40px; outline: none;
+}
+.search-bar-floating input::placeholder { color: var(--muted); }
+#search-close {
+  flex: 0 0 auto; width: 40px; height: 40px; border: 0; border-radius: 50%;
+  display: grid; place-items: center; padding: 0;
+  background: var(--card-2); color: var(--text); font-size: 1rem; line-height: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .search-overlay, .search-bar-floating { transition-duration: 0.01ms; }
+}
 .calendar-overlay {
   position: absolute; top: 0; left: 0; right: 0; bottom: 0;
   z-index: 50; background: rgba(4, 7, 12, 0);

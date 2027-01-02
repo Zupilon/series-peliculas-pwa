@@ -11,7 +11,7 @@ Diseño oscuro azulado casi negro con acento amarillo tipo Plex, pensado primero
 para iPhone y usable también en escritorio. Sin paso de compilación: HTML, CSS
 y JavaScript vanilla que cualquier alojamiento estático sirve tal cual.
 
-**Versión actual: v49** (visible en Ajustes).
+**Versión actual: v50** (visible en Ajustes).
 
 ## Funciones
 
@@ -19,15 +19,18 @@ y JavaScript vanilla que cualquier alojamiento estático sirve tal cual.
   estado «Viendo», marcable como visto desde ahí, y los que están por
   estrenar), «Seguir viendo» de Plex y todas tus series por estado.
 - **Películas**: las que quieres ver, «Seguir viendo» de Plex y tus películas.
-- **Descubrir**: barra de buscar arriba del todo, debajo los botones de
-  filtro por tipo y por categoría, después los destacados de la semana y
+- **Descubrir**: primero los botones de filtro por tipo y por categoría,
+  después los destacados de la semana y
   luego tendencias, populares, en emisión, en cartelera, próximos estrenos
   y mejor valoradas.
   En los destacados de la semana, el + guarda en «Quiero verla» y la papelera
   descarta el título para que no vuelva a salir en destacados; en ambos casos
   desaparece al momento y otra recomendación ocupa su lugar, manteniendo
   siempre el mismo número de destacados. Los descartados se
-  sincronizan con la cuenta.
+  sincronizan con la cuenta. La búsqueda se abre con la lupa flotante
+  de abajo, junto al botón de calendario, como barra flotante sobre el
+  contenido; se cierra con la ✕ o tocando fuera sin perder la búsqueda,
+  y la pastilla con el texto buscado vuelve a los destacados.
 - **Calendario de estrenos**: botón flotante (no se muestra en Ajustes ni en
   la pantalla de acceso) que abre un calendario mensual
   con el próximo capítulo de las series de tu lista y el estreno de las
