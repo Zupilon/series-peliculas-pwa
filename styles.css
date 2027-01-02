@@ -759,7 +759,15 @@ button.cast-card { padding: 0; border: 0; background: none; color: var(--text); 
 .cal-day.empty-day { background: none; }
 .cal-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .cal-dot.tmdb { background: var(--muted); }
-.cal-list { margin-top: 16px; display: grid; gap: 8px; }
+/* Solo 3 tarjetas de estrenos visibles; el resto, con scroll vertical
+   propio dentro de la lista, sin que la hoja entera crezca. */
+.cal-list {
+  margin-top: 16px; display: grid; gap: 8px; align-content: start;
+  max-height: 258px; overflow-y: auto;
+  overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  touch-action: pan-y; /* el lateral sigue siendo cambiar de mes */
+  scrollbar-width: thin;
+}
 .cal-event {
   display: flex; gap: 12px; align-items: center; text-align: left; width: 100%;
   background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px;

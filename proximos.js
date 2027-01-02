@@ -686,6 +686,16 @@ document.addEventListener('DOMContentLoaded', () => {
       calSetTrack(Math.max(-width, Math.min(width, dx)));
       return;
     }
+    /* Dentro de la lista de estrenos manda su propio scroll vertical
+       (3 tarjetas visibles y el resto desplazando); solo en sus
+       extremos se frena para que no se encadene a la hoja ni al fondo. */
+    const listEl = event.target.closest ? event.target.closest('.cal-list') : null;
+    if (listEl) {
+      const listAtTop = listEl.scrollTop <= 0;
+      const listAtBottom = listEl.scrollTop + listEl.clientHeight >= listEl.scrollHeight - 1;
+      if ((listAtTop && dy > 0) || (listAtBottom && dy < 0)) event.preventDefault();
+      return;
+    }
     /* En los extremos de la hoja, el gesto vertical no debe encadenarse
        al fondo: si la hoja ya no puede desplazar en ese sentido, se frena. */
     const sheetEl = event.currentTarget;
