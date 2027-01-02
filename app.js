@@ -1,14 +1,14 @@
 'use strict';
 
-/* Visto y No Visto v32
+/* Visto y No Visto v33
    PWA sin compilación: TMDB como catálogo y Plex como biblioteca propia.
    TMDB se consulta a través de la función central tmdb-proxy de Supabase,
    así nadie tiene que pegar su propio token. La lista y el progreso se
    sincronizan con la cuenta (cuenta.js), y el enlace con Plex también,
    cifrado (plex-cuenta.js). */
 
-const APP_VERSION = 'v32';
-const APP_VERSION_NUMBER = 32;
+const APP_VERSION = 'v33';
+const APP_VERSION_NUMBER = 33;
 
 // Sin zoom (pedido por Alvaro): bloquea el pellizco y el doble toque que
 // amplían en iOS, sin interferir con botones ni con el scroll.
@@ -47,6 +47,7 @@ const LS = {
   plexEpisodes: 'sp_plex_episodes',
   plexChecked: 'sp_plex_checked_2',
   posters: 'sp_posters',
+  dismissed: 'sp_descartados',
   dismissedUpdate: 'sp_dismissed_update'
 };
 
@@ -244,6 +245,24 @@ function removeLibraryEntry(type, id) {
   const library = getLibrary();
   delete library[libraryKey(type, id)];
   saveLibrary(library);
+}
+
+/* Descartados en Descubrir: no vuelven a salir en destacados.
+   Se guardan en el aparato y se sincronizan con la cuenta (cuenta.js). */
+function getDismissed() {
+  return readJSON(LS.dismissed, {});
+}
+
+function isDismissed(type, id) {
+  return Boolean(readShared(LS.dismissed, {})[libraryKey(type, id)]);
+}
+
+function dismissTitle(type, id) {
+  const before = getDismissed();
+  const after = Object.assign({}, before);
+  after[libraryKey(type, id)] = Date.now();
+  noteChanges(flattenData({}, {}, before), flattenData({}, {}, after));
+  writeJSON(LS.dismissed, after);
 }
 
 function getWatched() {
@@ -1259,6 +1278,17 @@ async function hydrateContinueWatching() {
   }
 }
 
+/* Sinopsis recogida: se ven unas líneas y una flechita la despliega
+   o la contrae. La flechita va en la propia tarjeta. */
+function synopsisHTML(text, extraClass) {
+  if (!text) return '';
+  return '<div class="synopsis ' + (extraClass || '') + '">' +
+    '<p class="synopsis-text">' + esc(text) + '</p>' +
+    '<button class="synopsis-toggle" type="button" data-synopsis-toggle aria-expanded="false" ' +
+      'aria-label="Desplegar la sinopsis" title="Desplegar la sinopsis">' +
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.500l6 6 6-6"/></svg></button></div>';
+}
+
 /* ---------------- Ficha de serie / película ---------------- */
 
 async function openDetail(type, id, wantedSeason) {
@@ -1398,73 +1428,25 @@ function libraryControlsHTML(type, data, trailer) {
   '</div>';
 }
 
+// De Plex, solo el icono: si está, se ve la baldosa PLEX (y abre Plex);
+// si no está, no aparece nada. Sin textos de servidor, archivo ni biblioteca.
 function plexPanelHTML(type, data) {
   const plex = getPlex();
   if (!plex.server) return '';
   const match = findPlexMatch(type, data.id, itemTitle(data), itemYear(data));
-  if (!match) {
-    const other = findPlexCandidate(type, data.id, itemTitle(data), itemYear(data));
-    if (other && other.item.suspect && !plex.hidden[type + ':' + data.id]) {
-      return '<div class="plex-panel where-plex-note"><h3>Plex la ha confundido con otra</h3>' +
-        '<p>Tu Plex tiene algo identificado como este título, pero ' + esc(other.item.suspect) + '.</p>' +
-        (other.item.file ? '<p class="small muted">Archivo: ' + esc(other.item.file) + '</p>' : '') +
-        '<p class="small muted">Para arreglarlo, abre ese título en Plex y elige «Corregir coincidencia».</p>' +
-        '<button class="btn secondary small-btn" type="button" data-plex-hide="0">Sí es este título</button></div>';
-    }
-    return '<div class="plex-panel where-plex-note"><p class="muted">No está en tu Plex.</p>' +
-      (plex.hidden[type + ':' + data.id]
-        ? '<p class="small muted">Has indicado que no la tienes.</p><button class="btn secondary small-btn" type="button" data-plex-hide="0">Sí la tengo</button>' : '') +
-      '</div>';
-  }
-  const item = match.item;
-  let details = '';
-  if (type === 'tv') {
-    details = '<p><strong>' + (item.viewedLeafCount || 0) + ' de ' + (item.leafCount || 0) + ' episodios vistos</strong></p>' +
-      '<p id="plex-next-episode" class="muted">Buscando el siguiente sin ver…</p>';
-  } else {
-    details = '<p>' + (item.viewCount > 0
-      ? 'La has visto en Plex' + (item.lastViewedAt ? ' (última vez: ' + esc(formatDate(new Date(item.lastViewedAt * 1000).toISOString().slice(0, 10))) + ')' : '') + '.'
-      : 'La tienes en Plex y aún no consta como vista.') + '</p>' +
-      '<p id="plex-movie-file" class="small muted"></p>';
-  }
+  if (!match) return '';
   const openUrl = plex.server.machineId
     ? 'https://app.plex.tv/desktop/#!/server/' + encodeURIComponent(plex.server.machineId) +
-      '/details?key=' + encodeURIComponent('/library/metadata/' + item.ratingKey)
+      '/details?key=' + encodeURIComponent('/library/metadata/' + match.item.ratingKey)
     : '';
   const tile = openUrl
-    ? '<a class="plex-tile" href="' + esc(openUrl) + '" target="_blank" rel="noopener" aria-label="Abrir en Plex" title="Abrir en Plex">PLEX</a>'
-    : '<span class="plex-tile">PLEX</span>';
-  return '<div class="plex-panel"><h3>En tu Plex</h3><div class="where-plex">' + tile + '<div>' + details +
-      (match.approximate
-        ? '<p class="small muted">Coincidencia aproximada por título y año: no se escribirá nada en Plex desde esta ficha.</p>'
-        : '') +
-      '<button class="link-button plex-hide" type="button" data-plex-hide="1">No está en mi Plex</button>' +
-    '</div></div></div>';
+    ? '<a class="plex-tile" href="' + esc(openUrl) + '" target="_blank" rel="noopener" aria-label="Está en tu Plex: abrir en Plex" title="Está en tu Plex">PLEX</a>'
+    : '<span class="plex-tile" title="Está en tu Plex">PLEX</span>';
+  return '<div class="plex-icon-row">' + tile + '</div>';
 }
 
-// Enseña qué archivo de Plex hay detrás, por si está mal identificado.
-async function loadPlexMovieFile() {
-  const detail = state.detail;
-  const plex = getPlex();
-  if (!plex.server || !$('#plex-movie-file')) return;
-  const match = findPlexMatch('movie', detail.id, itemTitle(detail.data), itemYear(detail.data));
-  if (!match) return;
-  try {
-    const payload = await plexFetch(plex.server.uri, '/library/metadata/' + encodeURIComponent(match.item.ratingKey), plex.server.accessToken);
-    const item = plexMetadataArray(payload)[0];
-    const box = $('#plex-movie-file');
-    if (!item || !box || state.detail !== detail) return;
-    const media = (item.Media || [])[0] || {};
-    const file = String((((media.Part || [])[0]) || {}).file || '').split(/[\\/]/).pop();
-    const minutes = Math.round((Number(media.duration || item.duration) || 0) / 60000);
-    box.textContent = [
-      'En «' + (plex.server.name || 'Plex') + '» figura como «' + (item.title || '') + '»' + (item.year ? ' (' + item.year + ')' : ''),
-      file ? 'Archivo: ' + file : 'Plex no indica ningún archivo',
-      minutes ? minutes + ' min' : '',
-      item.librarySectionTitle ? 'Biblioteca «' + item.librarySectionTitle + '»' : ''
-    ].filter(Boolean).join(' · ') + '.';
-  } catch (err) { /* sin servidor a mano no hay nada que añadir */ }
-}
+// Antes enseñaba el archivo de Plex; ahora de Plex solo va el icono.
+async function loadPlexMovieFile() {}
 
 async function loadPlexDetailData() {
   const detail = state.detail;
@@ -1622,7 +1604,7 @@ function renderDetail() {
 
   html += libraryControlsHTML(type, data, trailer);
   if (data.overview) {
-    html += '<section class="card"><h2>Sinopsis</h2><p>' + esc(data.overview) + '</p></section>';
+    html += '<section class="card"><h2>Sinopsis</h2>' + synopsisHTML(data.overview) + '</section>';
   }
   html += whereHTML(type, data);
 
@@ -1646,8 +1628,8 @@ function renderDetail() {
     '</section>';
   }
 
-  html += rowHTML('Recomendadas y parecidas', recommendations, type);
   html += castHTML(data.credits && data.credits.cast);
+  html += rowHTML('Recomendadas y parecidas', recommendations, type);
   html += '<p class="footer-note">Datos e imágenes de TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>';
 
   $('#view').innerHTML = html;
@@ -1796,7 +1778,7 @@ function renderSeasonEpisodes() {
           episode.vote_average ? '★ ' + Number(episode.vote_average).toFixed(1) : ''
         ].filter(Boolean).join(' · ')) + '</span>' +
         (watched ? '<span class="seen-date">✓ ' + esc(episodeSeenText(detail.id, itemTitle(detail.data), itemYear(detail.data), episode.season_number, episode.episode_number)) + '</span>' : '') +
-        (episode.overview ? '<p>' + esc(episode.overview) + '</p>' : '') +
+        synopsisHTML(episode.overview, 'synopsis-episode') +
       '</div>' +
       '<button class="check-button ' + (watched ? 'on' : '') + '" type="button" ' +
         'data-toggle-episode="' + episode.episode_number + '" ' +
@@ -2407,6 +2389,15 @@ function registerServiceWorker() {
 }
 
 document.addEventListener('click', (event) => {
+  const synopsisButton = event.target.closest('[data-synopsis-toggle]');
+  if (synopsisButton) {
+    const box = synopsisButton.closest('.synopsis');
+    const open = box.classList.toggle('open');
+    synopsisButton.setAttribute('aria-expanded', String(open));
+    synopsisButton.setAttribute('aria-label', open ? 'Contraer la sinopsis' : 'Desplegar la sinopsis');
+    synopsisButton.title = open ? 'Contraer la sinopsis' : 'Desplegar la sinopsis';
+    return;
+  }
   const hideButton = event.target.closest('[data-plex-hide]');
   if (hideButton && state.detail && state.detail.data) {
     const hide = hideButton.dataset.plexHide === '1';
@@ -2431,7 +2422,7 @@ document.addEventListener('click', (event) => {
     return;
   }
   const episodeCard = event.target.closest('[data-open-episode]');
-  if (episodeCard && !event.target.closest('.check-button')) {
+  if (episodeCard && !event.target.closest('.check-button') && !event.target.closest('[data-synopsis-toggle]')) {
     openEpisode(episodeCard.dataset.id, episodeCard.dataset.season, episodeCard.dataset.episode);
     return;
   }

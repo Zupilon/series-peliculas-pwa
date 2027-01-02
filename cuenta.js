@@ -145,7 +145,7 @@ function endSession(text, kind) {
 /* ---------------- Datos: qué cambió y cuándo ---------------- */
 
 // Cada título es una clave («tv:123») y cada episodio otra («tv:123|1:4»).
-function flattenData(library, watched) {
+function flattenData(library, watched, dismissed) {
   const flat = {};
   Object.keys(library || {}).forEach((key) => { flat[key] = library[key]; });
   Object.keys(watched || {}).forEach((show) => {
@@ -153,20 +153,24 @@ function flattenData(library, watched) {
       flat[show + '|' + episode] = watched[show][episode];
     });
   });
+  // Los descartados de Descubrir viajan con la cuenta, como una clave más.
+  Object.keys(dismissed || {}).forEach((key) => { flat['descartado:' + key] = dismissed[key]; });
   return flat;
 }
 
 function unflattenData(flat) {
   const library = {};
   const watched = {};
+  const dismissed = {};
   Object.keys(flat).forEach((key) => {
+    if (key.indexOf('descartado:') === 0) { dismissed[key.slice(11)] = flat[key]; return; }
     const cut = key.indexOf('|');
     if (cut < 0) { library[key] = flat[key]; return; }
     const show = key.slice(0, cut);
     if (!watched[show]) watched[show] = {};
     watched[show][key.slice(cut + 1)] = flat[key];
   });
-  return { library: library, watched: watched };
+  return { library: library, watched: watched, dismissed: dismissed };
 }
 
 // Lo llaman saveLibrary y saveWatched antes de guardar.
@@ -189,6 +193,7 @@ function localData() {
   return {
     library: getLibrary(),
     watched: getWatched(),
+    dismissed: getDismissed(),
     changes: readJSON(LS_ACCOUNT.changes, {})
   };
 }
@@ -196,17 +201,18 @@ function localData() {
 function writeLocalData(data) {
   writeJSON(LS.library, data.library);
   writeJSON(LS.watched, data.watched);
+  writeJSON(LS.dismissed, data.dismissed || {});
   writeJSON(LS_ACCOUNT.changes, data.changes);
 }
 
 function clearLocalData() {
-  [LS.library, LS.watched, LS_ACCOUNT.changes, LS_ACCOUNT.owner].forEach((key) => { localStorage.removeItem(key); forgetShared(key); });
+  [LS.library, LS.watched, LS.dismissed, LS_ACCOUNT.changes, LS_ACCOUNT.owner].forEach((key) => { localStorage.removeItem(key); forgetShared(key); });
 }
 
 // Gana el cambio más reciente, también cuando ese cambio fue borrar.
 function mergeData(a, b) {
-  const flatA = flattenData(a.library, a.watched);
-  const flatB = flattenData(b.library, b.watched);
+  const flatA = flattenData(a.library, a.watched, a.dismissed);
+  const flatB = flattenData(b.library, b.watched, b.dismissed);
   const changesA = a.changes || {};
   const changesB = b.changes || {};
   const when = (flat, changes, key) => {
@@ -240,7 +246,7 @@ function stableJSON(value) {
 }
 
 function sameData(a, b) {
-  const pick = (data) => stableJSON([flattenData(data.library, data.watched), data.changes || {}]);
+  const pick = (data) => stableJSON([flattenData(data.library, data.watched, data.dismissed), data.changes || {}]);
   return pick(a) === pick(b);
 }
 
@@ -283,7 +289,7 @@ async function runSync() {
     const token = await accessToken();
     const rows = await sbRequest(table + mine + '&select=data,updated_at', {}, token);
     const row = rows && rows[0];
-    const cloud = Object.assign({ library: {}, watched: {}, changes: {} }, row ? row.data : {});
+    const cloud = Object.assign({ library: {}, watched: {}, dismissed: {}, changes: {} }, row ? row.data : {});
     account.dirty = false;
     const merged = mergeData(localData(), cloud);
 
@@ -321,7 +327,7 @@ async function runSync() {
 }
 
 function refreshAfterSync() {
-  if (state.view === 'series' || state.view === 'movies') render();
+  if (state.view === 'series' || state.view === 'movies' || state.view === 'discover') render();
 }
 
 function paintSyncStatus() {
@@ -600,7 +606,7 @@ function renderAuth(view) {
   }
 
   view.innerHTML = '<div class="auth-screen">' +
-    '<div class="auth-brand"><img src="icons/icon.svg?v=32" alt="" width="84" height="84">' +
+    '<div class="auth-brand"><img src="icons/icon.svg?v=33" alt="" width="84" height="84">' +
       '<p class="auth-name">Visto y <em>No Visto</em></p>' +
       '<p class="muted">Tus series y películas: lo que has visto y lo que te queda.</p></div>' +
     '<section class="card auth-card">' + body + '</section>' +

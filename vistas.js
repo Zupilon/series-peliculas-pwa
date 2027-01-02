@@ -391,7 +391,8 @@ function catalogHTML(data, type) {
 /* Destacados: lo más visto de la semana que aún no está en tu lista. */
 
 function featuredHTML(items) {
-  const fresh = items.filter((item) => item.backdrop_path && !getLibraryEntry(itemType(item), item.id)).slice(0, 10);
+  const fresh = items.filter((item) => item.backdrop_path && !getLibraryEntry(itemType(item), item.id) &&
+    !isDismissed(itemType(item), item.id)).slice(0, 10);
   if (!fresh.length) return '';
   return '<section class="row-section featured"><h2>Destacados de la semana</h2>' +
     '<div class="hero-row">' + fresh.map(heroHTML).join('') + '</div></section>';
@@ -403,6 +404,11 @@ function heroButtonHTML(saved) {
     actionIconHTML(saved ? 'remove' : 'add') + '</button>';
 }
 
+function heroTrashHTML() {
+  return '<button class="hero-trash" type="button" data-hero-trash aria-label="Descartar: que no salga en destacados" ' +
+    'title="Descartar: que no salga en destacados">' + actionIconHTML('remove') + '</button>';
+}
+
 function heroHTML(item) {
   const type = itemType(item);
   return '<article class="hero" data-type="' + type + '" data-id="' + item.id + '">' +
@@ -412,26 +418,37 @@ function heroHTML(item) {
       (findPlexMatch(type, item.id, itemTitle(item), itemYear(item)) ? ' <span class="chip plex-chip">EN TU PLEX</span>' : '') +
       '<strong class="hero-title">' + esc(itemTitle(item)) + '</strong>' +
       '<span class="hero-text">' + esc(item.overview || '') + '</span>' +
-    '</button>' + heroButtonHTML(false) +
+    '</button>' + heroTrashHTML() + heroButtonHTML(false) +
   '</article>';
 }
 
-// Al añadirla, el botón pasa a ser el de quitar; la próxima vez ya no sale.
+// Al pulsar el + o la papelera, el título desaparece de los destacados
+// en el momento. El + lo guarda en «Quiero verla»; la papelera lo descarta
+// y no vuelve a salir en destacados (también en tus otros aparatos).
 function bindFeatured() {
-  $$('[data-hero-list]').forEach((button) => button.addEventListener('click', toggleFeatured));
+  $$('[data-hero-list]').forEach((button) => button.addEventListener('click', (event) => featuredAction(event, false)));
+  $$('[data-hero-trash]').forEach((button) => button.addEventListener('click', (event) => featuredAction(event, true)));
 }
 
-function toggleFeatured(event) {
+function featuredAction(event, trash) {
   const card = event.currentTarget.closest('.hero');
   const type = card.dataset.type;
   const item = state.homeCache.trending.find((candidate) => candidate.id === Number(card.dataset.id) && itemType(candidate) === type);
   if (!item) return;
-  const saved = Boolean(getLibraryEntry(type, item.id));
-  if (saved) removeLibraryEntry(type, item.id);
-  else upsertLibraryEntry(type, item, { status: 'want' });
-  toast(saved ? 'Quitada de tu lista: ' + itemTitle(item) : 'Guardada en «Quiero verla»: ' + itemTitle(item));
-  event.currentTarget.outerHTML = heroButtonHTML(!saved);
-  const button = $('[data-hero-list]', card);
-  button.addEventListener('click', toggleFeatured);
-  button.focus({ preventScroll: true });
+  if (trash) {
+    dismissTitle(type, item.id);
+    toast('Descartada de destacados: ' + itemTitle(item));
+  } else {
+    upsertLibraryEntry(type, item, { status: 'want' });
+    toast('Guardada en «Quiero verla»: ' + itemTitle(item));
+  }
+  const row = card.closest('.hero-row');
+  card.classList.add('hero-gone');
+  setTimeout(() => {
+    card.remove();
+    if (row && !row.children.length) {
+      const section = row.closest('.featured');
+      if (section) section.remove();
+    }
+  }, 260);
 }

@@ -11,7 +11,7 @@ Diseño oscuro azulado casi negro con acento amarillo tipo Plex, pensado primero
 para iPhone y usable también en escritorio. Sin paso de compilación: HTML, CSS
 y JavaScript vanilla que cualquier alojamiento estático sirve tal cual.
 
-**Versión actual: v32** (visible en Ajustes).
+**Versión actual: v33** (visible en Ajustes).
 
 ## Funciones
 
@@ -21,16 +21,23 @@ y JavaScript vanilla que cualquier alojamiento estático sirve tal cual.
 - **Películas**: las que quieres ver, «Seguir viendo» de Plex y tus películas.
 - **Descubrir**: buscador, tendencias, populares, en emisión, en cartelera,
   próximos estrenos y mejor valoradas, con filtro por tipo y por categoría.
-- **Ficha de serie**: sinopsis, géneros, estado, cadena, fechas, próximo y
+  En los destacados de la semana, el + guarda en «Quiero verla» y la papelera
+  descarta el título para que no vuelva a salir en destacados; en ambos casos
+  desaparece al momento. Los descartados se sincronizan con la cuenta.
+- **Calendario de estrenos**: botón flotante que abre un calendario mensual
+  con el próximo capítulo de las series de tu lista y el estreno de las
+  películas que quieres ver (si hay pocas fechas, se completa con próximos
+  estrenos de TMDB marcados como tales).
+- **Ficha de serie**: sinopsis recogida con flechita para desplegarla, géneros, estado, cadena, fechas, próximo y
   último episodio, reparto, tráiler de YouTube, recomendaciones, dónde verla
   en España, temporadas y episodios marcables con progreso.
-- **Ficha de película**: sinopsis, duración, reparto, tráiler,
+- **Ficha de película**: sinopsis recogida con flechita para desplegarla, duración, reparto, tráiler,
   recomendaciones, dónde verla en España y marcar vista.
 - **Estados** «Quiero verla», «Viendo» y «Vista», favoritas y progreso de
   episodios. Exportar/importar copia en JSON.
 - **Plex**: conexión con código en plex.tv/link o manual con URL y token,
-  distintivo «EN TU PLEX», panel en la ficha con lo que tienes y el siguiente
-  episodio sin ver, importar vistos desde Plex y, si lo activas, marcar
+  distintivo «EN TU PLEX» (en la ficha, solo el icono PLEX, sin textos de
+  servidor ni archivo), importar vistos desde Plex y, si lo activas, marcar
   también en Plex lo que marques en la app.
 - **Actualizaciones**: botón «Buscar actualización» en Ajustes; avisa solo si
   la versión publicada es más nueva y actualizar no borra tus datos.

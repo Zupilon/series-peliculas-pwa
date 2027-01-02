@@ -169,9 +169,9 @@ function episodeTitleInfo(show, episode) {
 }
 
 function overviewHTML(episode) {
-  if (episode.overview) return '<p class="chapter-overview">' + esc(episode.overview) + '</p>';
+  if (episode.overview) return synopsisHTML(episode.overview, 'synopsis-chapter');
   if (episode.overviewEn) {
-    return '<p class="chapter-overview" lang="en">' + esc(episode.overviewEn) + '</p><p class="small muted">Aún no está en español.</p>';
+    return synopsisHTML(episode.overviewEn, 'synopsis-chapter') + '<p class="small muted">Aún no está en español.</p>';
   }
   return '<p class="muted">' + (episode.overviewEn === undefined ? 'Buscando la sinopsis…' : 'Este capítulo aún no tiene sinopsis.') + '</p>';
 }

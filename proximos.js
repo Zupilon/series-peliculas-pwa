@@ -303,3 +303,162 @@ async function markWantedWatched(id) {
   const match = findPlexMatch('movie', id, entry.title, entry.year);
   if (match) await maybeWriteBackToPlex(match, match.item.ratingKey, true);
 }
+
+/* ---------------- Calendario de estrenos ----------------
+   Botón flotante: abre un calendario mensual con el próximo capítulo de
+   las series de tu lista y el estreno de las películas que quieres ver.
+   Si tu lista da pocas fechas, se completan con próximos estrenos de
+   TMDB, marcados como «Estreno TMDB». */
+
+const calendar = { month: null, events: null, loading: false };
+
+function calendarMonthKey(date) {
+  return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0');
+}
+
+async function loadCalendarEvents() {
+  const today = todayISO();
+  const library = Object.values(getLibrary()).filter((entry) => entry && entry.id);
+  const shows = library.filter((entry) => entry.type === 'tv' && entry.status !== 'watched').slice(0, 40);
+  const movies = library.filter((entry) => entry.type === 'movie' && entry.status === 'want').slice(0, 40);
+  const events = [];
+  const queue = shows.map((entry) => ({ kind: 'tv', entry: entry }))
+    .concat(movies.map((entry) => ({ kind: 'movie', entry: entry })));
+  async function worker() {
+    while (queue.length) {
+      const job = queue.shift();
+      try {
+        const data = await tmdbFetch('/' + job.kind + '/' + job.entry.id);
+        if (job.kind === 'tv') {
+          const next = data.next_episode_to_air;
+          if (next && next.air_date && next.air_date >= today) {
+            events.push({
+              date: next.air_date, type: 'tv', id: job.entry.id,
+              title: itemTitle(data) || job.entry.title,
+              detail: 'T' + next.season_number + ' E' + next.episode_number + (next.name ? ' · ' + next.name : ''),
+              season: next.season_number, episode: next.episode_number, mine: true
+            });
+          }
+        } else if (data.release_date && data.release_date >= today) {
+          events.push({
+            date: data.release_date, type: 'movie', id: job.entry.id,
+            title: itemTitle(data) || job.entry.title, detail: 'Estreno', mine: true
+          });
+        }
+      } catch (err) { /* un título que falle no oculta los demás */ }
+    }
+  }
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  if (events.length < 3) {
+    try {
+      const upcoming = await tmdbFetch('/movie/upcoming', { region: 'ES' });
+      (upcoming.results || []).forEach((item) => {
+        if (item.release_date && item.release_date >= today &&
+            !events.some((event) => event.type === 'movie' && Number(event.id) === Number(item.id))) {
+          events.push({ date: item.release_date, type: 'movie', id: item.id, title: itemTitle(item), detail: 'Estreno TMDB', mine: false });
+        }
+      });
+    } catch (err) { /* sin estrenos de TMDB, el calendario va con tu lista */ }
+  }
+  events.sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
+  return events;
+}
+
+function calendarHTML() {
+  const month = calendar.month;
+  const year = month.getFullYear();
+  const monthIndex = month.getMonth();
+  const monthName = month.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
+  const first = new Date(year, monthIndex, 1);
+  const startOffset = (first.getDay() + 6) % 7; // lunes primero
+  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+  const key = calendarMonthKey(month);
+  const monthEvents = (calendar.events || []).filter((event) => event.date.slice(0, 7) === key);
+  const byDay = {};
+  monthEvents.forEach((event) => {
+    const day = Number(event.date.slice(8, 10));
+    if (!byDay[day]) byDay[day] = [];
+    byDay[day].push(event);
+  });
+  let cells = '';
+  for (let i = 0; i < startOffset; i++) cells += '<span class="cal-day empty-day"></span>';
+  for (let day = 1; day <= daysInMonth; day++) {
+    const dateISO = key + '-' + String(day).padStart(2, '0');
+    const dayEvents = byDay[day] || [];
+    cells += '<span class="cal-day' + (dateISO === todayISO() ? ' today' : '') + (dayEvents.length ? ' has' : '') + '">' +
+      '<strong>' + day + '</strong>' +
+      dayEvents.slice(0, 2).map((event) => '<i class="cal-dot' + (event.mine ? '' : ' tmdb') + '"></i>').join('') +
+      '</span>';
+  }
+  const list = monthEvents.length
+    ? monthEvents.map((event) =>
+        '<button class="cal-event" type="button" data-cal-open data-type="' + event.type + '" data-id="' + esc(event.id) + '"' +
+          (event.type === 'tv' ? ' data-season="' + event.season + '" data-episode="' + event.episode + '"' : '') + '>' +
+          '<span class="cal-when">' + esc(formatDate(event.date)) + '</span>' +
+          '<span class="cal-what"><strong>' + esc(event.title) + '</strong><small>' + esc(event.detail) + '</small></span>' +
+        '</button>').join('')
+    : '<p class="muted">Sin estrenos este mes en tu lista.</p>';
+  return '<div class="cal-head">' +
+      '<button type="button" data-cal-step="-1" aria-label="Mes anterior">‹</button>' +
+      '<h2>' + esc(monthName.charAt(0).toUpperCase() + monthName.slice(1)) + '</h2>' +
+      '<button type="button" data-cal-step="1" aria-label="Mes siguiente">›</button>' +
+      '<button type="button" data-cal-close aria-label="Cerrar el calendario">✕</button>' +
+    '</div>' +
+    '<div class="cal-week" aria-hidden="true"><span>L</span><span>M</span><span>X</span><span>J</span><span>V</span><span>S</span><span>D</span></div>' +
+    '<div class="cal-grid">' + cells + '</div>' +
+    '<div class="cal-list">' + list + '</div>';
+}
+
+function paintCalendar() {
+  const box = $('#calendar-sheet');
+  if (!box) return;
+  box.innerHTML = calendar.events === null
+    ? '<div class="cal-head"><h2>Calendario de estrenos</h2>' +
+      '<button type="button" data-cal-close aria-label="Cerrar el calendario">✕</button></div>' +
+      loadingHTML('Buscando las fechas de tu lista…')
+    : calendarHTML();
+  $$('[data-cal-step]', box).forEach((button) => button.addEventListener('click', () => {
+    calendar.month = new Date(calendar.month.getFullYear(), calendar.month.getMonth() + Number(button.dataset.calStep), 1);
+    paintCalendar();
+  }));
+  $$('[data-cal-close]', box).forEach((button) => button.addEventListener('click', closeCalendar));
+  $$('[data-cal-open]', box).forEach((button) => button.addEventListener('click', () => {
+    closeCalendar();
+    if (button.dataset.type === 'tv') openEpisode(button.dataset.id, button.dataset.season, button.dataset.episode);
+    else openDetail('movie', button.dataset.id);
+  }));
+}
+
+async function openCalendar() {
+  const overlay = $('#calendar-overlay');
+  if (!overlay) return;
+  if (!calendar.month) {
+    const now = new Date();
+    calendar.month = new Date(now.getFullYear(), now.getMonth(), 1);
+  }
+  overlay.hidden = false;
+  paintCalendar();
+  if (!calendar.loading) {
+    calendar.loading = true;
+    try {
+      calendar.events = await loadCalendarEvents();
+    } catch (err) {
+      calendar.events = [];
+      toast('No se han podido cargar las fechas.');
+    }
+    calendar.loading = false;
+    if (!overlay.hidden) paintCalendar();
+  }
+}
+
+function closeCalendar() {
+  const overlay = $('#calendar-overlay');
+  if (overlay) overlay.hidden = true;
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const button = $('#calendar-button');
+  if (button) button.addEventListener('click', openCalendar);
+  const overlay = $('#calendar-overlay');
+  if (overlay) overlay.addEventListener('click', (event) => { if (event.target === overlay) closeCalendar(); });
+});
