@@ -53,6 +53,8 @@ const ALLOWED_PATHS: RegExp[] = [
   /^\/(tv|movie)\/\d+$/,
   /^\/(tv|movie)\/\d+\/(watch\/providers|videos|credits|recommendations|similar|external_ids)$/,
   /^\/tv\/\d+\/season\/\d+$/,
+  /^\/tv\/\d+\/season\/\d+\/episode\/\d+\/external_ids$/,
+  /^\/person\/\d+$/,
 ];
 
 const ALLOWED_PARAMS = new Set([
@@ -68,6 +70,8 @@ const ALLOWED_PARAMS = new Set([
   "primary_release_date.lte",
   "first_air_date.gte",
   "first_air_date.lte",
+  // Discover por categoría en Descubrir.
+  "with_genres",
 ]);
 
 const ALLOWED_APPEND = new Set([
@@ -77,6 +81,7 @@ const ALLOWED_APPEND = new Set([
   "external_ids",
   "videos",
   "watch/providers",
+  "combined_credits",
 ]);
 
 // Caché corta en memoria por instancia: reduce llamadas repetidas a TMDB.
@@ -157,6 +162,7 @@ Deno.serve(async (req: Request) => {
     if (key === "language" && !/^[a-z]{2}(-[A-Z]{2})?$/.test(value)) continue;
     if (key === "region" && !/^[A-Z]{2}$/.test(value)) continue;
     if (key === "sort_by" && !/^[a-z_]+\.(asc|desc)$/.test(value)) continue;
+    if (key === "with_genres" && !/^\d+(,\d+)*$/.test(value)) continue;
     if (key.endsWith(".gte") || key.endsWith(".lte")) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) continue;
     }

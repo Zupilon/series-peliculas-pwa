@@ -413,33 +413,50 @@ async function loadFeaturedMonth(month) {
     .filter((entry) => entry && entry.id)
     .map((entry) => entry.type + ':' + Number(entry.id)));
   const found = new Map();
+  /* Solo estrenos relevantes en España: con póster, título traducido
+     (nada de títulos en japonés/coreano sin traducir), sinopsis en
+     español y algo de popularidad o votos. Mejor pocos y conocidos
+     que muchos raros de relleno. */
+  const nonLatinTitle = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\u0400-\u04ff]/;
   function add(item, type, date, detail) {
     if (!item || !item.id || !date || date < from || date > lastDay) return;
+    if (!item.poster_path) return;
+    const title = itemTitle(item);
+    if (!title || nonLatinTitle.test(title)) return;
+    if (!item.overview || !String(item.overview).trim()) return;
+    const popularity = item.popularity || 0;
+    const votes = item.vote_count || 0;
+    if (popularity < 4 && votes < 20) return;
     const itemKey = type + ':' + Number(item.id);
     if (mine.has(itemKey) || found.has(itemKey)) return;
     found.set(itemKey, {
       date: date, type: type, id: item.id, poster: item.poster_path || '',
-      title: itemTitle(item), detail: detail, mine: false,
-      popularity: item.popularity || 0
+      title: title, detail: detail, mine: false,
+      popularity: popularity
     });
   }
-  const jobs = [
-    tmdbFetch('/discover/movie', {
+  /* Dos páginas por tipo: tras filtrar, la primera sola puede quedarse
+     corta en meses lejanos. */
+  const jobs = [];
+  [1, 2].forEach((page) => {
+    jobs.push(tmdbFetch('/discover/movie', {
+      language: 'es-ES', region: 'ES',
       sort_by: 'popularity.desc', include_adult: 'false',
-      'primary_release_date.gte': from, 'primary_release_date.lte': lastDay, page: 1
+      'primary_release_date.gte': from, 'primary_release_date.lte': lastDay, page: page
     }).then((data) =>
-      (data.results || []).forEach((item) => add(item, 'movie', item.release_date, 'Destacado · Estreno'))),
-    tmdbFetch('/discover/tv', {
+      (data.results || []).forEach((item) => add(item, 'movie', item.release_date, 'Destacado · Estreno'))));
+    jobs.push(tmdbFetch('/discover/tv', {
+      language: 'es-ES',
       sort_by: 'popularity.desc', include_adult: 'false',
-      'first_air_date.gte': from, 'first_air_date.lte': lastDay, page: 1
+      'first_air_date.gte': from, 'first_air_date.lte': lastDay, page: page
     }).then((data) =>
-      (data.results || []).forEach((item) => add(item, 'tv', item.first_air_date, 'Destacado · Nueva serie')))
-  ];
+      (data.results || []).forEach((item) => add(item, 'tv', item.first_air_date, 'Destacado · Nueva serie'))));
+  });
   const results = await Promise.all(jobs.map((job) => job.catch(() => null)));
   if (results.every((result) => result === null)) throw new Error('sin destacados');
   return Array.from(found.values())
     .sort((a, b) => b.popularity - a.popularity)
-    .slice(0, 30)
+    .slice(0, 20)
     .sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
 }
 
@@ -495,7 +512,8 @@ function calendarPageHTML(month) {
   const list = monthEvents.length
     ? monthEvents.map((event) =>
         '<button class="cal-event" type="button" data-cal-open data-type="' + event.type + '" data-id="' + esc(event.id) + '"' +
-          (event.type === 'tv' ? ' data-season="' + event.season + '" data-episode="' + event.episode + '"' : '') + '>' +
+          (event.type === 'tv' && event.season && event.episode
+            ? ' data-season="' + event.season + '" data-episode="' + event.episode + '"' : '') + '>' +
           '<span class="cal-when">' + esc(formatDate(event.date)) + '</span>' +
           (event.poster
             ? '<img class="cal-poster" src="' + esc(imgUrl(event.poster, 'w185')) + '" alt="" loading="lazy">'
@@ -631,8 +649,14 @@ function paintCalendar() {
   }));
   $$('[data-cal-open]', box).forEach((button) => button.addEventListener('click', () => {
     closeCalendar();
-    if (button.dataset.type === 'tv') openEpisode(button.dataset.id, button.dataset.season, button.dataset.episode);
-    else openDetail('movie', button.dataset.id);
+    /* Una serie destacada no trae capítulo: se abre su ficha. Solo un
+       capítulo de tu lista (con temporada y número) abre el capítulo;
+       sin eso se pedía /tv/<id>/season/NaN y TMDB lo rechazaba. */
+    if (button.dataset.type === 'tv' && button.dataset.season && button.dataset.episode) {
+      openEpisode(button.dataset.id, button.dataset.season, button.dataset.episode);
+    } else {
+      openDetail(button.dataset.type === 'tv' ? 'tv' : 'movie', button.dataset.id);
+    }
   }));
   if (calendar.featured && calendar.events !== null) ensureFeaturedEvents();
   calResetTrack();
@@ -693,6 +717,16 @@ async function openCalendar() {
   /* Si estaba bajando (cierre en curso), se cancela el cierre y la
      hoja vuelve a subir desde donde esté, sin saltos. */
   if (calendarCloseTimer) { clearTimeout(calendarCloseTimer); calendarCloseTimer = null; }
+  /* Sin restos del arrastre de cierre: la hoja vuelve a mandar por CSS. */
+  const sheetEl = $('#calendar-sheet');
+  if (sheetEl) {
+    sheetEl.style.removeProperty('transform');
+    sheetEl.style.removeProperty('transition');
+    sheetEl.style.removeProperty('transition-duration');
+  }
+  overlay.style.removeProperty('background');
+  overlay.style.removeProperty('transition');
+  overlay.style.removeProperty('transition-duration');
   const wasClosing = overlay.classList.contains('cal-closing');
   overlay.classList.remove('cal-closing');
   if (overlay.hidden || wasClosing) lockBackgroundScroll();
@@ -752,6 +786,15 @@ function closeCalendar() {
     if (!overlay.classList.contains('cal-closing')) return; // reabierto
     overlay.classList.remove('cal-closing');
     overlay.hidden = true;
+    const sheetEl = $('#calendar-sheet');
+    if (sheetEl) {
+      sheetEl.style.removeProperty('transform');
+      sheetEl.style.removeProperty('transition');
+      sheetEl.style.removeProperty('transition-duration');
+    }
+    overlay.style.removeProperty('background');
+    overlay.style.removeProperty('transition');
+    overlay.style.removeProperty('transition-duration');
   };
   const sheet = $('#calendar-sheet');
   if (sheet && !reduced) {
@@ -762,8 +805,8 @@ function closeCalendar() {
     });
   }
   /* Respaldo por si transitionend no llega (hoja repintada a mitad):
-     360 ms de animación + margen, y se oculta igualmente. */
-  calendarCloseTimer = setTimeout(finish, reduced ? 30 : 430);
+     480 ms de animación + margen, y se oculta igualmente. */
+  calendarCloseTimer = setTimeout(finish, reduced ? 30 : 550);
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -794,9 +837,17 @@ document.addEventListener('DOMContentLoaded', () => {
   let startX = 0;
   let startY = 0;
   let lastX = 0;
+  let lastY = 0;
   let lastAt = 0;
-  let velocity = 0; // px/ms, con signo
+  let velocity = 0; // px/ms, con signo (horizontal)
+  let velocityY = 0; // px/ms, positivo hacia abajo
   let horizontal = false;
+  /* Arrastrar hacia abajo desde la parte de arriba de la hoja
+     (cabecera y rejilla de días, no la lista de tarjetas) la baja
+     siguiendo al dedo para cerrarla, como una hoja iOS. */
+  let dismissEligible = false;
+  let dismissing = false;
+  let dismissOffset = 0;
   let suppressClickUntil = 0;
   /* La hoja: sin definirla aquí, registrar el gesto lanzaba un error
      y el arrastre lateral nunca quedaba activo en el iPhone. */
@@ -808,15 +859,58 @@ document.addEventListener('DOMContentLoaded', () => {
     startX = touch.clientX;
     startY = touch.clientY;
     lastX = touch.clientX;
+    lastY = touch.clientY;
     lastAt = Date.now();
     velocity = 0;
+    velocityY = 0;
     horizontal = false;
+    dismissing = false;
+    dismissOffset = 0;
+    /* Solo desde arriba: cabecera, días de la semana y rejilla (o el
+       borde superior de la hoja), nunca desde la lista de tarjetas
+       —ahí manda su scroll— ni desde un botón. */
+    const target = event.target;
+    const inTopZone = target.closest &&
+      target.closest('.cal-head, .cal-week, .cal-grid');
+    const onButton = target.closest && target.closest('button');
+    const sheetTop = sheet.getBoundingClientRect().top;
+    dismissEligible = !onButton &&
+      (Boolean(inTopZone) || touch.clientY - sheetTop < 24);
   }, { passive: true });
   sheet.addEventListener('touchmove', (event) => {
     if (calAnimating) return;
     const touch = event.changedTouches[0];
     const dx = touch.clientX - startX;
     const dy = touch.clientY - startY;
+    /* Cierre arrastrando hacia abajo: gesto claramente vertical desde
+       arriba. La hoja sigue al dedo en vivo y el fondo se aclara en
+       proporción a la bajada. */
+    if (!horizontal && !dismissing && dismissEligible &&
+        dy > 12 && dy > Math.abs(dx) * 1.5) {
+      dismissing = true;
+      calDragging = true; // que no se repinte la hoja a mitad de gesto
+      sheet.style.transition = 'none';
+      if (overlay) overlay.style.transition = 'none';
+    }
+    if (dismissing) {
+      event.preventDefault(); // ni scroll de la hoja ni fondo
+      const now = Date.now();
+      if (now > lastAt) {
+        const instant = (touch.clientY - lastY) / (now - lastAt);
+        velocityY = velocityY * 0.7 + instant * 0.3;
+      }
+      lastY = touch.clientY;
+      lastAt = now;
+      dismissOffset = Math.max(0, dy - 10);
+      sheet.style.transform = 'translateY(' + dismissOffset + 'px)';
+      if (overlay) {
+        const height = sheet.offsetHeight || 1;
+        const progress = Math.min(1, dismissOffset / height);
+        overlay.style.background =
+          'rgba(4, 7, 12, ' + (0.72 * (1 - progress)).toFixed(3) + ')';
+      }
+      return;
+    }
     if (!horizontal && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.5 &&
         calendar.events !== null && calTrackParts()) {
       horizontal = true;
@@ -856,6 +950,44 @@ document.addEventListener('DOMContentLoaded', () => {
     if ((atTop && dy > 0) || (atBottom && dy < 0)) event.preventDefault();
   }, { passive: false });
   function endDrag(event, cancelled) {
+    if (dismissing) {
+      dismissing = false;
+      dismissEligible = false;
+      calDragging = false;
+      suppressClickUntil = Date.now() + 400;
+      if (Date.now() - lastAt > 120) velocityY = 0; // pausa antes de soltar
+      const height = sheet.offsetHeight || 1;
+      const progress = Math.min(1, dismissOffset / height);
+      const shouldClose = !cancelled &&
+        (dismissOffset > height / 4 ||
+          (dismissOffset > 40 && velocityY > 0.45));
+      /* Duración según lo que queda de recorrido, para que completar
+         la bajada o volver a su sitio no se haga pesado. */
+      const remaining = shouldClose ? 1 - progress : progress;
+      const duration = Math.max(0.18, 0.48 * remaining);
+      sheet.style.transition = '';
+      sheet.style.transitionDuration = duration + 's';
+      if (overlay) {
+        overlay.style.transition = '';
+        overlay.style.transitionDuration = duration + 's';
+      }
+      if (shouldClose) {
+        closeCalendar(); // quita cal-open: el destino es abajo del todo
+      }
+      /* Al quitar el transform en línea, la hoja anima desde donde la
+         dejó el dedo hasta su destino (abajo si cierra, su sitio si no). */
+      sheet.style.removeProperty('transform');
+      if (overlay) overlay.style.removeProperty('background');
+      dismissOffset = 0;
+      if (!shouldClose) {
+        setTimeout(() => {
+          sheet.style.removeProperty('transition-duration');
+          if (overlay) overlay.style.removeProperty('transition-duration');
+          if (calPaintPending) paintCalendar();
+        }, duration * 1000 + 60);
+      }
+      return;
+    }
     if (!horizontal) return;
     horizontal = false;
     calDragging = false;
