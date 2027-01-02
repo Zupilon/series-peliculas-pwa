@@ -702,32 +702,85 @@ button.cast-card { padding: 0; border: 0; background: none; color: var(--text); 
 .seen-tick { flex: 0 0 28px; text-align: center; color: var(--ok); opacity: 0.6; font-weight: 800; }
 
 /* ---------- v33/v34: calendario, papelera, sinopsis recogida, Plex solo icono ---------- */
-.calendar-button {
-  /* Absoluto respecto a la carcasa, justo encima de la barra inferior. */
+/* Grupo flotante abajo a la derecha, justo encima de la barra
+   inferior. Fuera de Descubrir solo se ve el calendario; en
+   Descubrir, un botón principal despliega en vertical filtro,
+   buscar y calendario, con el movimiento visible. */
+.fab-group {
   position: absolute; right: calc(16px + env(safe-area-inset-right));
   bottom: calc(var(--nav-height) + 16px + env(safe-area-inset-bottom));
-  z-index: 35; width: 54px; height: 54px; display: grid; place-items: center;
-  border: 0; border-radius: 50%; background: var(--accent); color: #1c1200;
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+  z-index: 35; display: flex; flex-direction: column; align-items: flex-end; gap: 10px;
+  pointer-events: none;
 }
-.calendar-button svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.auth-mode .calendar-button, .settings-mode .calendar-button { display: none; }
-/* Lupa flotante de Descubrir: junto al calendario, mismo tamaño y
-   estilo, a su izquierda. Solo en Descubrir (clase discover-mode). */
-.search-button {
-  position: absolute; right: calc(80px + env(safe-area-inset-right));
-  bottom: calc(var(--nav-height) + 16px + env(safe-area-inset-bottom));
-  z-index: 35; width: 54px; height: 54px; display: none; place-items: center;
+.fab-action, .fab-main {
+  position: relative; width: 54px; height: 54px; display: grid; place-items: center;
   border: 0; border-radius: 50%; background: var(--accent); color: #1c1200;
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45); pointer-events: auto;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
 }
-.discover-mode .search-button { display: grid; }
-.search-button svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
-/* Con búsqueda activa, punto oscuro sobre la lupa. */
-.search-button.active::after {
+.fab-action svg, .fab-main svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.search-button svg { stroke-width: 2.2; }
+.filter-button svg { stroke-width: 1.900; }
+.fab-main { display: none; }
+.fab-main svg { transition: transform 0.30s cubic-bezier(0.32, 0.72, 0, 1); }
+.auth-mode .fab-group, .settings-mode .fab-group { display: none; }
+/* Fuera de Descubrir: solo el calendario, sin grupo. */
+.filter-button, .search-button { display: none; }
+/* En Descubrir: principal visible y acciones replegadas encima. */
+.discover-mode .fab-main { display: grid; }
+.discover-mode .fab-action {
+  display: grid; opacity: 0; pointer-events: none;
+  transform: translateY(18px) scale(0.75);
+  transition: transform 0.32s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.22s ease;
+}
+.discover-mode .fab-group.open .fab-action { opacity: 1; pointer-events: auto; transform: translateY(0) scale(1); }
+.discover-mode .fab-group.open .calendar-button { transition-delay: 0s; }
+.discover-mode .fab-group.open .search-button { transition-delay: 0.05s; }
+.discover-mode .fab-group.open .filter-button { transition-delay: 0.10s; }
+.discover-mode .fab-group.open .fab-main svg { transform: rotate(45deg); }
+/* Punto oscuro si hay búsqueda o filtro activo (también en el
+   principal, para verlo sin desplegar). */
+.search-button.active::after, .filter-button.active::after, .fab-main.active::after {
   content: ""; position: absolute; top: 9px; right: 9px;
   width: 10px; height: 10px; border-radius: 50%;
   background: #1c1200; border: 2px solid var(--accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .discover-mode .fab-action, .fab-main svg { transition-duration: 0.01ms; }
+}
+/* Panel flotante de filtros de Descubrir. */
+.filter-overlay {
+  position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+  z-index: 40; background: rgba(4, 7, 12, 0);
+  transition: background-color 0.25s ease;
+}
+.filter-overlay.open { background: rgba(4, 7, 12, 0.45); }
+.filter-panel {
+  position: absolute; right: calc(16px + env(safe-area-inset-right));
+  bottom: calc(var(--nav-height) + 82px + env(safe-area-inset-bottom));
+  width: min(340px, calc(100% - 32px)); padding: 16px;
+  border-radius: 20px; background: var(--bg-2); border: 1px solid var(--border);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
+  transform: translateY(16px); opacity: 0;
+  transition: transform 0.25s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.25s ease;
+}
+.filter-overlay.open .filter-panel { transform: translateY(0); opacity: 1; }
+.filter-panel-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.filter-panel-head strong { font-size: 1.05rem; }
+#filter-close {
+  width: 40px; height: 40px; border: 0; border-radius: 50%;
+  display: grid; place-items: center; padding: 0;
+  background: var(--card-2); color: var(--text); font-size: 1rem; line-height: 1;
+}
+.filter-field { display: block; }
+.filter-field > span { display: block; margin-bottom: 6px; color: var(--muted); font-size: 0.9rem; }
+.filter-field select {
+  width: 100%; min-height: 48px; padding: 10px 12px; font: inherit; font-size: 16px;
+  color: var(--text); background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+}
+.filter-panel .segmented { margin: 12px 0 0; }
+@media (prefers-reduced-motion: reduce) {
+  .filter-overlay, .filter-panel { transition-duration: 0.01ms; }
 }
 /* Barra de búsqueda flotante: sobre el contenido, arriba para que el
    teclado no la tape; tocar fuera (el resto del overlay) la cierra. */

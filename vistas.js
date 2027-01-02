@@ -195,51 +195,86 @@ function categoryOptionsHTML() {
 }
 
 function renderDiscover(view) {
-  const types = [['all', 'Todo'], ['tv', 'Series'], ['movie', 'Películas']];
-  // Orden de Descubrir: primero los botones (categoría y
-  // Todo/Series/Películas) y después las recomendaciones. La búsqueda
-  // ya no ocupa sitio arriba: se abre con la lupa flotante de abajo,
-  // junto al calendario, como barra flotante sobre el contenido.
+  // En Descubrir ya no hay botones fijos arriba: directamente las
+  // recomendaciones. Calendario, buscar y filtro van agrupados en
+  // el botón flotante de abajo, que los despliega en vertical; el
+  // filtro abre su panel flotante (en index.html).
   view.innerHTML = '<h1 class="visually-hidden">Descubrir</h1>' +
-    '<div class="discover-filters">' +
-    '<label class="filter-icon" title="Filtrar por categoría">' +
-      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5h17l-6.700 8v6l-3.600-2v-4z"/></svg>' +
-      '<select id="category-select" aria-label="Filtrar por categoría">' + categoryOptionsHTML() + '</select></label>' +
-    '<div class="segmented" role="group" aria-label="Series o películas">' +
-      types.map((type) => '<button type="button" data-search-type="' + type[0] + '" aria-pressed="' + (state.searchType === type[0]) + '" class="' +
-        (state.searchType === type[0] ? 'active' : '') + '">' + type[1] + '</button>').join('') +
-    '</div></div>' +
     '<button type="button" class="category-chip search-chip" id="search-clear" hidden></button>' +
     '<div id="featured-slot"></div>' +
     '<button type="button" class="category-chip" id="category-clear" hidden></button>' +
     '<div id="discover-body"></div>';
 
-  const select = $('#category-select', view);
   syncSearchUI();
+  syncDiscoverFilters();
   $('#search-clear', view).addEventListener('click', () => clearSearch());
-  select.addEventListener('change', () => {
-    state.category = select.value;
-    paintDiscover();
-  });
   $('#category-clear', view).addEventListener('click', () => {
     state.category = '';
-    select.value = '';
     paintDiscover();
   });
-  $$('[data-search-type]', view).forEach((button) => {
-    button.addEventListener('click', () => {
-      state.searchType = button.dataset.searchType;
-      $$('[data-search-type]', view).forEach((other) => {
-        other.classList.toggle('active', other === button);
-        other.setAttribute('aria-pressed', String(other === button));
-      });
-      const category = CATEGORIES.find((item) => item.key === state.category);
-      if (category && state.searchType !== 'all' && !category[state.searchType]) state.category = '';
-      select.innerHTML = categoryOptionsHTML();
-      paintDiscover();
-    });
-  });
   paintDiscover();
+}
+
+/* Filtros de Descubrir en su panel flotante: categoría y
+   Todo/Series/Películas. La pastilla de categoría sigue saliendo
+   arriba y el botón de filtro (y el principal) se marcan si hay
+   un filtro distinto del de serie. */
+function syncDiscoverFilters() {
+  const select = $('#category-select');
+  if (select) {
+    select.innerHTML = categoryOptionsHTML();
+    select.value = state.category;
+  }
+  $$('#filter-overlay [data-search-type]').forEach((button) => {
+    const active = state.searchType === button.dataset.searchType;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+  const filtered = Boolean(state.category) || state.searchType !== 'all';
+  const filterButton = $('#filter-button');
+  if (filterButton) {
+    filterButton.classList.toggle('active', filtered);
+    filterButton.setAttribute('aria-label', filtered ? 'Filtrar en Descubrir (filtro activo)' : 'Filtrar en Descubrir');
+  }
+  syncFabMainMark();
+}
+
+function syncFabMainMark() {
+  const main = $('#fab-main');
+  if (!main) return;
+  const marked = Boolean(state.searchQuery.trim() || state.category) || state.searchType !== 'all';
+  main.classList.toggle('active', marked);
+}
+
+function closeFabGroup() {
+  const group = $('#fab-group');
+  if (!group || !group.classList.contains('open')) return;
+  group.classList.remove('open');
+  const main = $('#fab-main');
+  if (main) {
+    main.setAttribute('aria-expanded', 'false');
+    main.setAttribute('aria-label', 'Mostrar calendario, buscar y filtro');
+  }
+}
+
+function openFilterPanel() {
+  const overlay = $('#filter-overlay');
+  if (!overlay) return;
+  syncDiscoverFilters();
+  overlay.hidden = false;
+  void overlay.offsetWidth;
+  overlay.classList.add('open');
+  const button = $('#filter-button');
+  if (button) button.setAttribute('aria-expanded', 'true');
+}
+
+function closeFilterPanel() {
+  const overlay = $('#filter-overlay');
+  if (!overlay || overlay.hidden) return;
+  overlay.classList.remove('open');
+  overlay.hidden = true;
+  const button = $('#filter-button');
+  if (button) button.setAttribute('aria-expanded', 'false');
 }
 
 /* ---------- Búsqueda flotante de Descubrir ----------
@@ -265,6 +300,7 @@ function syncSearchUI() {
     chip.innerHTML = query ? '«' + esc(query) + '» <span aria-hidden="true">✕</span>' : '';
     chip.setAttribute('aria-label', query ? 'Quitar la búsqueda «' + query + '» y volver a los destacados' : '');
   }
+  syncFabMainMark();
 }
 
 function openSearchBar() {
@@ -309,6 +345,48 @@ document.addEventListener('DOMContentLoaded', () => {
   const overlay = $('#search-overlay');
   const input = $('#search-input');
   if (!button || !overlay || !input) return;
+  // Botón principal de Descubrir: despliega/repliega en vertical
+  // filtro, buscar y calendario. Tocar fuera también repliega.
+  const group = $('#fab-group');
+  const main = $('#fab-main');
+  if (group && main) {
+    main.addEventListener('click', () => {
+      const open = group.classList.toggle('open');
+      main.setAttribute('aria-expanded', String(open));
+      main.setAttribute('aria-label', open ? 'Ocultar calendario, buscar y filtro' : 'Mostrar calendario, buscar y filtro');
+    });
+    document.addEventListener('click', (event) => {
+      if (group.classList.contains('open') && !event.target.closest('#fab-group')) closeFabGroup();
+    });
+    // Al usar una acción, el grupo se repliega.
+    ['#filter-button', '#search-button', '#calendar-button'].forEach((selector) => {
+      const action = $(selector);
+      if (action) action.addEventListener('click', closeFabGroup);
+    });
+  }
+  const filterButton = $('#filter-button');
+  const filterOverlay = $('#filter-overlay');
+  if (filterButton && filterOverlay) {
+    filterButton.addEventListener('click', () => {
+      if (filterOverlay.hidden) openFilterPanel();
+      else closeFilterPanel();
+    });
+    $('#filter-close').addEventListener('click', closeFilterPanel);
+    filterOverlay.addEventListener('click', (event) => { if (event.target === filterOverlay) closeFilterPanel(); });
+    const select = $('#category-select');
+    select.addEventListener('change', () => {
+      state.category = select.value;
+      paintDiscover();
+    });
+    $$('#filter-overlay [data-search-type]').forEach((typeButton) => {
+      typeButton.addEventListener('click', () => {
+        state.searchType = typeButton.dataset.searchType;
+        const category = CATEGORIES.find((item) => item.key === state.category);
+        if (category && state.searchType !== 'all' && !category[state.searchType]) state.category = '';
+        paintDiscover();
+      });
+    });
+  }
   button.addEventListener('click', () => {
     if (overlay.hidden) openSearchBar();
     else closeSearchBar();
@@ -336,7 +414,7 @@ function paintDiscover() {
   chip.hidden = !category;
   chip.innerHTML = category ? esc(category.name) + ' <span aria-hidden="true">✕</span>' : '';
   chip.setAttribute('aria-label', category ? 'Quitar el filtro ' + category.name : '');
-  $('.filter-icon').classList.toggle('active', Boolean(category));
+  syncDiscoverFilters();
   syncSearchUI();
   if (state.searchQuery.trim() || state.category) {
     // Buscando, las recomendaciones se apartan para ver los resultados.

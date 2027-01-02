@@ -31,9 +31,23 @@
     <button type="button" data-nav="settings" aria-label="Ajustes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
   </nav>
 
-  <button id="search-button" class="search-button" type="button" aria-label="Buscar en Descubrir" title="Buscar" aria-expanded="false">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg>
-  </button>
+  <!-- En Descubrir, un solo botón flotante despliega en vertical
+       filtro, buscar y calendario. Fuera de Descubrir solo se ve el
+       calendario, como hasta ahora. -->
+  <div id="fab-group" class="fab-group">
+    <button id="filter-button" class="fab-action filter-button" type="button" aria-label="Filtrar en Descubrir" title="Filtro" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5h17l-6.700 8v6l-3.600-2v-4z"/></svg>
+    </button>
+    <button id="search-button" class="fab-action search-button" type="button" aria-label="Buscar en Descubrir" title="Buscar" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg>
+    </button>
+    <button id="calendar-button" class="fab-action calendar-button" type="button" aria-label="Calendario de estrenos" title="Calendario de estrenos">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.500" y="5" width="17" height="16" rx="2.500"/><path d="M3.500 10h17M8 3v4M16 3v4"/></svg>
+    </button>
+    <button id="fab-main" class="fab-main" type="button" aria-label="Mostrar calendario, buscar y filtro" title="Calendario, buscar y filtro" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+  </div>
   <div id="search-overlay" class="search-overlay" hidden>
     <div class="search-bar-floating" role="search">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg>
@@ -41,10 +55,22 @@
       <button id="search-close" type="button" aria-label="Cerrar la búsqueda" title="Cerrar">✕</button>
     </div>
   </div>
-
-  <button id="calendar-button" class="calendar-button" type="button" aria-label="Calendario de estrenos" title="Calendario de estrenos">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.500" y="5" width="17" height="16" rx="2.500"/><path d="M3.500 10h17M8 3v4M16 3v4"/></svg>
-  </button>
+  <div id="filter-overlay" class="filter-overlay" hidden>
+    <div class="filter-panel" role="dialog" aria-label="Filtros de Descubrir">
+      <div class="filter-panel-head">
+        <strong>Filtro</strong>
+        <button id="filter-close" type="button" aria-label="Cerrar el filtro" title="Cerrar">✕</button>
+      </div>
+      <label class="filter-field"><span>Categoría</span>
+        <select id="category-select" aria-label="Filtrar por categoría"></select>
+      </label>
+      <div class="segmented" role="group" aria-label="Series o películas">
+        <button type="button" data-search-type="all">Todo</button>
+        <button type="button" data-search-type="tv">Series</button>
+        <button type="button" data-search-type="movie">Películas</button>
+      </div>
+    </div>
+  </div>
   <div id="calendar-overlay" class="calendar-overlay" hidden>
     <section id="calendar-sheet" class="calendar-sheet" role="dialog" aria-modal="true" aria-label="Calendario de estrenos"></section>
   </div>

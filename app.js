@@ -1,14 +1,14 @@
 'use strict';
 
-/* Visto y No Visto v51
+/* Visto y No Visto v52
    PWA sin compilación: TMDB como catálogo y Plex como biblioteca propia.
    TMDB se consulta a través de la función central tmdb-proxy de Supabase,
    así nadie tiene que pegar su propio token. La lista y el progreso se
    sincronizan con la cuenta (cuenta.js), y el enlace con Plex también,
    cifrado (plex-cuenta.js). */
 
-const APP_VERSION = 'v51';
-const APP_VERSION_NUMBER = 51;
+const APP_VERSION = 'v52';
+const APP_VERSION_NUMBER = 52;
 
 /* El scroll vive en #view (carcasa v41), no en la ventana. */
 function getScrollY() { const v = document.getElementById('view'); return v ? v.scrollTop : 0; }
@@ -2263,12 +2263,15 @@ function render() {
      restaura el desplazamiento (closeCalendar desbloquea el fondo). */
   const inSettings = !locked && state.view === 'settings';
   document.body.classList.toggle('settings-mode', inSettings);
-  /* La lupa flotante de búsqueda solo se ve en Descubrir, junto al
-     calendario; al salir de Descubrir la barra flotante se cierra
-     (la búsqueda se conserva para cuando vuelva). */
+  /* En Descubrir, calendario, buscar y filtro van agrupados en un
+     botón flotante que los despliega en vertical; al salir, el
+     grupo se repliega y se cierran búsqueda y filtro flotantes
+     (la búsqueda y el filtro se conservan para cuando vuelva). */
   const inDiscover = !locked && state.view === 'discover';
   document.body.classList.toggle('discover-mode', inDiscover);
   if (!inDiscover && typeof closeSearchBar === 'function') closeSearchBar();
+  if (!inDiscover && typeof closeFilterPanel === 'function') closeFilterPanel();
+  if (!inDiscover && typeof closeFabGroup === 'function') closeFabGroup();
   if (inSettings) {
     const overlay = $('#calendar-overlay');
     if (overlay && !overlay.hidden && typeof closeCalendar === 'function') closeCalendar();
