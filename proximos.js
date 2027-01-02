@@ -444,23 +444,40 @@ function paintCalendar() {
   }));
 }
 
-/* Con el calendario abierto, el fondo no se desplaza: se fija el body en
-   su posición actual (lo fiable en iOS Safari/PWA) y al cerrar se restaura
-   el desplazamiento y el punto exacto donde estaba. */
+/* Con el calendario abierto, el fondo no se desplaza. Nada de fijar el
+   body con position:fixed (v34): en iOS los elementos fixed hijos —la
+   barra inferior y el botón flotante— se anclaban al body desplazado y
+   aparecían a mitad de pantalla al cerrar. En su lugar: overflow hidden
+   en html/body, el overlay con touch-action:none y la hoja con
+   overscroll-behavior:contain, así el gesto solo desplaza la hoja y los
+   fixed no se mueven de su sitio. */
 let calendarScrollY = 0;
+let calendarLocked = false;
 
 function lockBackgroundScroll() {
+  if (calendarLocked) return;
+  calendarLocked = true;
   calendarScrollY = window.scrollY || document.documentElement.scrollTop || 0;
-  document.body.style.top = '-' + calendarScrollY + 'px';
   document.documentElement.classList.add('cal-locked');
   document.body.classList.add('cal-locked');
 }
 
 function unlockBackgroundScroll() {
+  /* Siempre, aunque el overlay ya esté oculto: ninguna vía de cierre
+     (X, tocar fuera, abrir una ficha, cambiar de pestaña) puede dejar
+     el bloqueo puesto ni estilos residuales en el body. */
   document.documentElement.classList.remove('cal-locked');
   document.body.classList.remove('cal-locked');
-  document.body.style.top = '';
-  window.scrollTo(0, calendarScrollY);
+  document.body.style.removeProperty('position');
+  document.body.style.removeProperty('top');
+  document.body.style.removeProperty('left');
+  document.body.style.removeProperty('right');
+  document.body.style.removeProperty('width');
+  if (!calendarLocked) return;
+  calendarLocked = false;
+  if (Math.abs((window.scrollY || 0) - calendarScrollY) > 1) {
+    window.scrollTo(0, calendarScrollY);
+  }
 }
 
 async function openCalendar() {
@@ -488,10 +505,8 @@ async function openCalendar() {
 
 function closeCalendar() {
   const overlay = $('#calendar-overlay');
-  if (overlay && !overlay.hidden) {
-    overlay.hidden = true;
-    unlockBackgroundScroll();
-  }
+  if (overlay) overlay.hidden = true;
+  unlockBackgroundScroll();
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -499,6 +514,11 @@ document.addEventListener('DOMContentLoaded', () => {
   if (button) button.addEventListener('click', openCalendar);
   const overlay = $('#calendar-overlay');
   if (overlay) overlay.addEventListener('click', (event) => { if (event.target === overlay) closeCalendar(); });
+  /* Cambiar de pestaña con el calendario abierto también lo cierra y
+     desbloquea el fondo, por si la barra quedara alcanzable. */
+  $$('.bottom-nav [data-nav]').forEach((navButton) => {
+    navButton.addEventListener('click', closeCalendar);
+  });
 
   /* Arrastrar con el dedo hacia los lados cambia de mes, como en iOS:
      izquierda = mes siguiente, derecha = anterior. Solo cuenta si el

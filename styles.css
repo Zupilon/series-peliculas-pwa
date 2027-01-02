@@ -680,7 +680,7 @@ button.cast-card { padding: 0; border: 0; background: none; color: var(--text); 
 .seen-card .poster-card:hover .poster-wrap, .seen-card .poster-card:hover .next-text { opacity: 0.85; }
 .seen-tick { flex: 0 0 28px; text-align: center; color: var(--ok); opacity: 0.6; font-weight: 800; }
 
-/* ---------- v34: calendario, papelera, sinopsis recogida, Plex solo icono ---------- */
+/* ---------- v33/v34: calendario, papelera, sinopsis recogida, Plex solo icono ---------- */
 .calendar-button {
   position: fixed; right: calc(16px + env(safe-area-inset-right));
   bottom: calc(var(--nav-height) + 18px + env(safe-area-inset-bottom));
@@ -705,9 +705,7 @@ button.cast-card { padding: 0; border: 0; background: none; color: var(--text); 
 }
 /* Fondo bloqueado con el calendario abierto: la hoja queda fija y solo
    desplaza su propio contenido. */
-html.cal-locked { overflow: hidden; }
-body.cal-locked {
-  position: fixed; left: 0; right: 0; width: 100%;
+html.cal-locked, body.cal-locked {
   overflow: hidden; overscroll-behavior: none;
 }
 /* Entrada del mes al cambiar con flechas o arrastrando el dedo. */
