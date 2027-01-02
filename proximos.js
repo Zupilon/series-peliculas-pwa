@@ -473,6 +473,8 @@ function unlockBackgroundScroll() {
   document.body.style.removeProperty('left');
   document.body.style.removeProperty('right');
   document.body.style.removeProperty('width');
+  const view = $('#view');
+  if (view) view.style.removeProperty('transform');
   if (!calendarLocked) return;
   calendarLocked = false;
   if (Math.abs((window.scrollY || 0) - calendarScrollY) > 1) {

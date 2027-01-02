@@ -706,7 +706,7 @@ button.cast-card { padding: 0; border: 0; background: none; color: var(--text); 
 /* Fondo bloqueado con el calendario abierto: la hoja queda fija y solo
    desplaza su propio contenido. */
 html.cal-locked, body.cal-locked {
-  overflow: hidden; overscroll-behavior: none;
+  overflow: hidden; overflow-x: hidden; overscroll-behavior: none;
 }
 /* Entrada del mes al cambiar con flechas o arrastrando el dedo. */
 @keyframes cal-in-next { from { opacity: 0.3; transform: translateX(28px); } to { opacity: 1; transform: none; } }

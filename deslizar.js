@@ -175,8 +175,11 @@ function rememberTab() {
   document.addEventListener('touchstart', (event) => {
     if (gesture) cancel();
     if (busy || event.touches.length !== 1 || needsAuth()) return;
+    /* Con el calendario abierto, el arrastre lateral solo cambia de mes:
+       la pantalla trasera no se desplaza ni cambia de menú. */
+    if (document.body.classList.contains('cal-locked')) return;
     const target = event.target;
-    if (!target.closest || target.closest('.bottom-nav, .update-banner, input, select, textarea')) return;
+    if (!target.closest || target.closest('.bottom-nav, .update-banner, #calendar-overlay, input, select, textarea')) return;
     const touch = event.touches[0];
     const edge = touch.clientX <= SWIPE_EDGE || touch.clientX >= window.innerWidth - SWIPE_EDGE;
     if (!edge && scrollsSideways(target)) return;
