@@ -715,7 +715,11 @@ button.cast-card { padding: 0; border: 0; background: none; color: var(--text); 
   position: absolute; top: 0; left: 0; right: 0; bottom: 0;
   z-index: 50; background: rgba(4, 7, 12, 0.72);
   display: flex; align-items: flex-end; justify-content: center;
-  overscroll-behavior: contain; touch-action: none;
+  overscroll-behavior: contain;
+  /* pan-y y no none: con none en el overlay, iOS se come el gesto
+     horizontal antes de que llegue a la hoja. El fondo ya está
+     bloqueado (carcasa sin scroll y #view con overflow hidden). */
+  touch-action: pan-y;
 }
 .calendar-sheet {
   position: relative;
@@ -813,18 +817,19 @@ button.cast-card { padding: 0; border: 0; background: none; color: var(--text); 
 
 .plex-icon-row { margin: 4px 0 10px; }
 
-/* Fila flotante abajo del calendario: cerrar junto a «Destacados»
-   (con Destacados activo se suman los estrenos más destacados de
-   TMDB a los de tu lista), al alcance del pulgar. */
+/* Fila flotante abajo del calendario: cerrar junto a Destacados,
+   solo icono (con Destacados activo se suman los estrenos más
+   destacados de TMDB a los de tu lista), al alcance del pulgar. */
 .cal-actions {
   position: absolute; right: 16px;
   bottom: calc(18px + env(safe-area-inset-bottom));
   z-index: 5; display: flex; gap: 8px;
 }
 .cal-featured-toggle, .cal-close-bottom {
-  padding: 10px 16px; border-radius: 999px;
+  width: 48px; height: 48px; padding: 0; border-radius: 50%;
+  display: grid; place-items: center;
   background: var(--card-2); color: var(--muted);
-  border: 1px solid var(--border); font-weight: 700; font-size: 0.9rem;
+  border: 1px solid var(--border); font-weight: 700; font-size: 1.15rem; line-height: 1;
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
   touch-action: manipulation;
 }

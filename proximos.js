@@ -533,10 +533,10 @@ function calendarHTML() {
        del pulgar (la X de arriba se queda también). */
     '<div class="cal-actions">' +
       '<button type="button" class="cal-close-bottom" data-cal-close' +
-        ' aria-label="Cerrar el calendario">✕ Cerrar</button>' +
+        ' aria-label="Cerrar el calendario" title="Cerrar">✕</button>' +
       '<button type="button" class="cal-featured-toggle' + (calendar.featured ? ' on' : '') + '"' +
         ' data-cal-featured aria-pressed="' + (calendar.featured ? 'true' : 'false') + '"' +
-        ' aria-label="Mostrar también los estrenos más destacados">★ Destacados</button>' +
+        ' aria-label="Mostrar también los estrenos más destacados" title="Destacados">★</button>' +
     '</div>';
 }
 
@@ -616,7 +616,7 @@ function paintCalendar() {
       loadingHTML('Buscando las fechas de tu lista…') +
       '<div class="cal-actions">' +
         '<button type="button" class="cal-close-bottom" data-cal-close' +
-          ' aria-label="Cerrar el calendario">✕ Cerrar</button>' +
+          ' aria-label="Cerrar el calendario" title="Cerrar">✕</button>' +
       '</div>'
     : calendarHTML();
   $$('[data-cal-step]', box).forEach((button) => button.addEventListener('click', () => {
@@ -743,6 +743,10 @@ document.addEventListener('DOMContentLoaded', () => {
   let velocity = 0; // px/ms, con signo
   let horizontal = false;
   let suppressClickUntil = 0;
+  /* La hoja: sin definirla aquí, registrar el gesto lanzaba un error
+     y el arrastre lateral nunca quedaba activo en el iPhone. */
+  const sheet = $('#calendar-sheet');
+  if (!sheet) return;
   sheet.addEventListener('touchstart', (event) => {
     if (calAnimating) return;
     const touch = event.changedTouches[0];
