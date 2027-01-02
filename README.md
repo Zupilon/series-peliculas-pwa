@@ -11,7 +11,7 @@ Diseño oscuro azulado casi negro con acento amarillo tipo Plex, pensado primero
 para iPhone y usable también en escritorio. Sin paso de compilación: HTML, CSS
 y JavaScript vanilla que cualquier alojamiento estático sirve tal cual.
 
-**Versión actual: v50** (visible en Ajustes).
+**Versión actual: v51** (visible en Ajustes).
 
 ## Funciones
 
@@ -43,7 +43,10 @@ y JavaScript vanilla que cualquier alojamiento estático sirve tal cual.
   deslizándose desde abajo al abrir y baja igual al cerrar; también se
   cierra arrastrándola hacia abajo desde su parte de arriba. Los
   destacados se filtran a estrenos con póster, título traducido y
-  sinopsis en español.
+  sinopsis en español. Al tocar un día de la rejilla, sus tarjetas de
+  la lista inferior quedan destacadas en amarillo y la lista se
+  desplaza hasta la primera de ese día; tocar el mismo día otra vez
+  quita el destacado.
 - **Ficha de serie**: sinopsis recogida con flechita para desplegarla, géneros, estado, cadena, fechas, próximo y
   último episodio, reparto, tráiler de YouTube, recomendaciones, dónde verla
   en España, temporadas y episodios marcables con progreso.

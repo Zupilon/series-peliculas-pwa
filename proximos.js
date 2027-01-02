@@ -315,6 +315,9 @@ async function markWantedWatched(id) {
 
 const calendar = {
   month: null, events: null, loading: false,
+  /* Día tocado en la rejilla ('AAAA-MM-DD' o null): sus tarjetas de
+     la lista inferior quedan destacadas. Se limpia al cambiar de mes. */
+  selectedDay: null,
   featured: (() => { try { return localStorage.getItem('sp_cal_destacados') === '1'; } catch (err) { return false; } })(),
   /* Destacados por mes: clave 'AAAA-MM' -> lista (o null cargando).
      Así ir y volver entre meses no repite peticiones. */
@@ -504,14 +507,20 @@ function calendarPageHTML(month) {
   for (let day = 1; day <= daysInMonth; day++) {
     const dateISO = key + '-' + String(day).padStart(2, '0');
     const dayEvents = byDay[day] || [];
-    cells += '<span class="cal-day' + (dateISO === todayISO() ? ' today' : '') + (dayEvents.length ? ' has' : '') + '">' +
+    const selected = calendar.selectedDay === dateISO;
+    cells += '<button type="button" class="cal-day' + (dateISO === todayISO() ? ' today' : '') +
+      (dayEvents.length ? ' has' : '') + (selected ? ' selected' : '') + '"' +
+      ' data-cal-day="' + dateISO + '" aria-pressed="' + (selected ? 'true' : 'false') + '"' +
+      ' aria-label="Día ' + day + (dayEvents.length ? ', ' + dayEvents.length + ' estreno' + (dayEvents.length === 1 ? '' : 's') : ', sin estrenos') + '">' +
       '<strong>' + day + '</strong>' +
       dayEvents.slice(0, 2).map((event) => '<i class="cal-dot' + (event.mine ? '' : ' tmdb') + '"></i>').join('') +
-      '</span>';
+      '</button>';
   }
   const list = monthEvents.length
     ? monthEvents.map((event) =>
-        '<button class="cal-event" type="button" data-cal-open data-type="' + event.type + '" data-id="' + esc(event.id) + '"' +
+        '<button class="cal-event' + (calendar.selectedDay === event.date ? ' day-highlight' : '') +
+          '" type="button" data-cal-open data-cal-date="' + event.date +
+          '" data-type="' + event.type + '" data-id="' + esc(event.id) + '"' +
           (event.type === 'tv' && event.season && event.episode
             ? ' data-season="' + event.season + '" data-episode="' + event.episode + '"' : '') + '>' +
           '<span class="cal-when">' + esc(formatDate(event.date)) + '</span>' +
@@ -613,9 +622,39 @@ function calAnimateTo(step, done) {
   }, 300);
 }
 
+/* Tocar un día destaca sus tarjetas en la lista inferior y la
+   desplaza hasta la primera de ese día; tocar el mismo día otra vez
+   quita el destacado. Se actualiza en el sitio, sin repintar la hoja
+   (repintar perdería el scroll de la lista y la altura del carrusel). */
+function selectCalendarDay(dateISO) {
+  calendar.selectedDay = calendar.selectedDay === dateISO ? null : dateISO;
+  const parts = calTrackParts();
+  const page = parts && parts.current;
+  if (!page) return;
+  $$('[data-cal-day]', page).forEach((dayEl) => {
+    const on = dayEl.dataset.calDay === calendar.selectedDay;
+    dayEl.classList.toggle('selected', on);
+    dayEl.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  let first = null;
+  $$('[data-cal-date]', page).forEach((eventEl) => {
+    const on = Boolean(calendar.selectedDay) &&
+      eventEl.dataset.calDate === calendar.selectedDay;
+    eventEl.classList.toggle('day-highlight', on);
+    if (on && !first) first = eventEl;
+  });
+  if (!first) return;
+  const list = page.querySelector('.cal-list');
+  if (!list) return;
+  const delta = first.getBoundingClientRect().top -
+    list.getBoundingClientRect().top - 4;
+  list.scrollTo({ top: list.scrollTop + delta, behavior: 'smooth' });
+}
+
 function stepCalendarMonth(step) {
   if (calAnimating || calDragging) return;
   const finish = () => {
+    calendar.selectedDay = null; // al cambiar de mes se limpia
     calendar.month = new Date(calendar.month.getFullYear(), calendar.month.getMonth() + step, 1);
     paintCalendar();
   };
@@ -641,6 +680,10 @@ function paintCalendar() {
     stepCalendarMonth(Number(button.dataset.calStep));
   }));
   $$('[data-cal-close]', box).forEach((button) => button.addEventListener('click', closeCalendar));
+  /* Solo los días del mes visible: los de los meses vecinos del
+     carrusel se ven al arrastrar, pero no se tocan. */
+  $$('[data-cal-page="0"] [data-cal-day]', box).forEach((dayEl) =>
+    dayEl.addEventListener('click', () => selectCalendarDay(dayEl.dataset.calDay)));
   $$('[data-cal-featured]', box).forEach((button) => button.addEventListener('click', () => {
     calendar.featured = !calendar.featured;
     try { localStorage.setItem('sp_cal_destacados', calendar.featured ? '1' : '0'); } catch (err) { /* sin memoria, vale para esta vez */ }
@@ -660,8 +703,22 @@ function paintCalendar() {
   }));
   if (calendar.featured && calendar.events !== null) ensureFeaturedEvents();
   calResetTrack();
-  /* Con las fuentes/imágenes ya asentadas, reajustar la altura visible. */
-  requestAnimationFrame(() => { if (!calDragging && !calAnimating) calResetTrack(); });
+  /* Con las fuentes/imágenes ya asentadas, reajustar la altura visible.
+     Si hay un día seleccionado (p. ej. repintado al cargar los
+     destacados), la lista vuelve a su primera tarjeta destacada. */
+  requestAnimationFrame(() => {
+    if (calDragging || calAnimating) return;
+    calResetTrack();
+    if (!calendar.selectedDay) return;
+    const parts = calTrackParts();
+    const page = parts && parts.current;
+    const first = page && page.querySelector('.cal-event.day-highlight');
+    const list = page && page.querySelector('.cal-list');
+    if (first && list) {
+      list.scrollTop += first.getBoundingClientRect().top -
+        list.getBoundingClientRect().top - 4;
+    }
+  });
 }
 
 /* Con el calendario abierto, el fondo no se desplaza. Ni fijar el body
@@ -872,7 +929,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const target = event.target;
     const inTopZone = target.closest &&
       target.closest('.cal-head, .cal-week, .cal-grid');
-    const onButton = target.closest && target.closest('button');
+    /* Los días son botones, pero arrastrar desde la rejilla debe seguir
+       cerrando/cambiando de mes; el clic tras arrastrar se suprime. */
+    const onButton = target.closest && target.closest('button:not(.cal-day)');
     const sheetTop = sheet.getBoundingClientRect().top;
     dismissEligible = !onButton &&
       (Boolean(inTopZone) || touch.clientY - sheetTop < 24);
@@ -999,6 +1058,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const fastEnough = Math.abs(dx) > 40 && velocity * step < -0.45;
     if (!cancelled && (Math.abs(dx) > width / 3 || fastEnough)) {
       calAnimateTo(step, () => {
+        calendar.selectedDay = null; // al cambiar de mes se limpia
         calendar.month = new Date(calendar.month.getFullYear(), calendar.month.getMonth() + step, 1);
         paintCalendar();
       });
